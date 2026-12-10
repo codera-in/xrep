@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reply draft mock</title>
+<style>
+  :root { --bg:#f4f5f7; --card:#ffffff; --ink:#14161a; --muted:#6b7280; --line:#e2e4e9; --accent:#2563eb; --accent-ink:#ffffff; --soft:#eef3ff; --new:#16a34a; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) { --bg:#0f1115; --card:#181b21; --ink:#e8eaee; --muted:#9aa3b2; --line:#2a2f38; --accent:#60a5fa; --accent-ink:#0b1220; --soft:#1b2333; --new:#4ade80; }
+  }
+  :root[data-theme="dark"] { --bg:#0f1115; --card:#181b21; --ink:#e8eaee; --muted:#9aa3b2; --line:#2a2f38; --accent:#60a5fa; --accent-ink:#0b1220; --soft:#1b2333; --new:#4ade80; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:14px/1.45 -apple-system, system-ui, sans-serif; }
+  main { padding:16px; max-width:1100px; margin:0 auto; }
+  h1 { font-size:18px; margin:0 0 4px; }
+  .lede { color:var(--muted); margin:0 0 16px; }
+  .grid { display:grid; gap:16px; grid-template-columns:1fr; }
+  @media (min-width: 900px) { .grid { grid-template-columns:1fr 1fr; } }
+  .panel { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px; }
+  .tag { display:inline-block; font-size:11px; font-weight:600; text-transform:uppercase; letter-spacing:.04em; padding:3px 8px; border-radius:999px; background:var(--soft); color:var(--muted); margin-bottom:10px; }
+  .tag.new { background:var(--new); color:#fff; }
+  .post { border:1px solid var(--line); border-radius:10px; padding:12px; margin-bottom:12px; }
+  .post .who { font-weight:600; }
+  .post .handle { color:var(--muted); font-weight:400; }
+  .box { border:1px solid var(--line); border-radius:10px; padding:10px; min-height:64px; color:var(--muted); background:var(--bg); white-space:pre-wrap; }
+  .box.filled { color:var(--ink); }
+  .actions { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; align-items:center; }
+  button, .btn { font:inherit; font-size:13px; padding:7px 12px; border-radius:8px; border:1px solid var(--line); background:var(--card); color:var(--ink); }
+  button.primary { background:var(--accent); color:var(--accent-ink); border-color:transparent; }
+  button.new { border-color:var(--new); color:var(--new); }
+  button:disabled { opacity:.45; }
+  .ann { margin-top:8px; font-size:12px; color:var(--muted); }
+  .ann strong { color:var(--ink); }
+  .chips { display:flex; flex-wrap:wrap; gap:6px; margin:8px 0 0; }
+  .chip { padding:6px 10px; border-radius:999px; border:1px solid var(--line); font-size:13px; background:var(--card); }
+  .chip.on { border-color:var(--accent); background:var(--soft); color:var(--ink); font-weight:600; }
+  .sel { font-size:12px; color:var(--muted); margin-top:10px; }
+  .note { margin-top:12px; font-size:12px; color:var(--muted); border-top:1px dashed var(--line); padding-top:10px; }
+  .q { font-size:13px; font-weight:600; margin:0 0 4px; }
+  @media (max-width: 380px) { main { padding:12px; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Reply draft: before and after</h1>
+  <p class="lede">Adds an <b>AI draft</b> to the reply box on X and LinkedIn, a profile chooser on LinkedIn, and a <b>Rewrite</b> that keeps the reply's point. Nothing posts without your click.</p>
+
+  <div class="grid">
+
+    <!-- BEFORE: X -->
+    <section class="panel" aria-label="Before, X">
+      <span class="tag">Before · X</span>
+      <div class="post">
+        <div><span class="who">Priya Nair</span> <span class="handle">@priya_builds</span></div>
+        <div>Shipped our billing rewrite today. Three weeks of work, two rollbacks, one good night's sleep.</div>
+      </div>
+      <div class="box" aria-label="reply box">Post your reply</div>
+      <div class="actions">
+        <button class="primary" disabled>Reply</button>
+      </div>
+      <p class="ann">Only the Reply button. You write every word yourself.</p>
+    </section>
+
+    <!-- AFTER: X -->
+    <section class="panel" aria-label="After, X">
+      <span class="tag new">After · X</span>
+      <div class="post">
+        <div><span class="who">Priya Nair</span> <span class="handle">@priya_builds</span></div>
+        <div>Shipped our billing rewrite today. Three weeks of work, two rollbacks, one good night's sleep.</div>
+      </div>
+      <div class="box filled" aria-label="reply box">Congrats on shipping. The rollbacks are the part most teams hide, so this is worth reading closely.</div>
+      <div class="actions">
+        <button class="new" aria-label="Draft a reply">Draft</button>
+        <button class="new" aria-label="Rewrite my reply">Rewrite</button>
+        <button class="primary">Reply</button>
+      </div>
+      <p class="ann"><strong>Draft</strong> fills an empty box from the post. <strong>Rewrite</strong> reworded your text, same point and tone; it stays in the box for you to edit before Reply.</p>
+      <div class="note">Posting as: <b>@yourhandle</b> (one profile, no chooser).</div>
+    </section>
+
+    <!-- BEFORE: LinkedIn -->
+    <section class="panel" aria-label="Before, LinkedIn">
+      <span class="tag">Before · LinkedIn</span>
+      <div class="post">
+        <div><span class="who">Marco Ruiz</span> · Head of Sales, Acme</div>
+        <div>Our pipeline grew 40% after we stopped chasing every lead. Fewer calls, better fit.</div>
+      </div>
+      <div class="box" aria-label="comment box">Add a comment…</div>
+      <div class="actions">
+        <button class="primary" disabled>Comment</button>
+      </div>
+      <p class="ann">Posts as your individual profile, with no choice.</p>
+    </section>
+
+    <!-- AFTER: LinkedIn -->
+    <section class="panel" aria-label="After, LinkedIn">
+      <span class="tag new">After · LinkedIn</span>
+      <div class="post">
+        <div><span class="who">Marco Ruiz</span> · Head of Sales, Acme</div>
+        <div>Our pipeline grew 40% after we stopped chasing every lead. Fewer calls, better fit.</div>
+      </div>
+      <p class="q">Reply as</p>
+      <div class="chips" role="radiogroup" aria-label="Reply as">
+        <span class="chip on" role="radio" aria-checked="true">Me (personal)</span>
+        <span class="chip" role="radio" aria-checked="false">Company page</span>
+      </div>
+      <div class="box filled" aria-label="comment box" style="margin-top:10px">Fit beats volume. Which signal did you use to decide who to stop chasing?</div>
+      <div class="actions">
+        <button class="new" aria-label="Draft a comment">Draft</button>
+        <button class="new" aria-label="Rewrite my comment">Rewrite</button>
+        <button class="primary">Comment</button>
+      </div>
+      <p class="ann">The chooser lists your personal profile and each company page you manage. The choice is kept until you change it.</p>
+      <div class="note">Rewrite keeps your point and tone; the chosen profile is the one that posts.</div>
+    </section>
+
+  </div>
+
+  <div class="panel" style="margin-top:16px">
+    <p class="q">Decisions for approval</p>
+    <p class="ann" style="margin:6px 0 0">
+      1. Draft and Rewrite run on the worker's own AI key, shown in the reply box as a small spinner; the reply is never posted until you click Reply.<br>
+      2. X has one profile, so no chooser. LinkedIn shows the chooser only when you manage a company page.<br>
+      3. Rewrite is blocked while the account is in a cooldown, the same as posting.
+    </p>
+  </div>
+</main>
+</body>
+</html>

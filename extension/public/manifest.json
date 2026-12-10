@@ -1,0 +1,48 @@
+{
+  "manifest_version": 3,
+  "name": "XRep — Smart X Reply Assistant",
+  "version": "1.0.0",
+  "description": "Randomly navigates X (Build in Public & configurable niches) and crafts human-paced replies using Claude Haiku.",
+  "permissions": [
+    "storage",
+    "alarms",
+    "tabs",
+    "sidePanel"
+  ],
+  "host_permissions": [
+    "https://x.com/*",
+    "https://www.linkedin.com/*",
+    "https://api.anthropic.com/*",
+    "https://api.typesafe.ai/*",
+    "http://127.0.0.1:4789/*"
+  ],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://x.com/*"],
+      "js": ["interceptor.js"],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": ["https://x.com/*"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": ["https://www.linkedin.com/*"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "side_panel": {
+    "default_path": "src/popup/popup.html"
+  },
+  "action": {
+    "default_title": "XRep — Open Sidebar"
+  },
+  "options_page": "src/options/options.html"
+}

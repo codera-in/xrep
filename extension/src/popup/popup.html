@@ -1,0 +1,290 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>XRep</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0f1419;
+      --card: #161d24;
+      --subcard: #11171d;
+      --border: #28333d;
+      --text: #e7e9ea;
+      --muted: #8b98a5;
+      --accent: #1d9bf0;
+      --green: #00ba7c;
+      --amber: #ffd400;
+      --red: #f4212e;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      width: 100%;
+      min-width: 280px;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 12px;
+      font-size: 13px;
+    }
+    .header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 10px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 700;
+      font-size: 15px;
+    }
+    .badge {
+      font-size: 11px;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: #1d2b38;
+      color: var(--accent);
+      font-weight: 600;
+    }
+    .toggle {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .toggle input { accent-color: var(--green); width: 15px; height: 15px; cursor: pointer; }
+    .alert {
+      background: #2c1618;
+      border: 1px solid var(--red);
+      color: #ffb3b8;
+      border-radius: 8px;
+      padding: 8px 10px;
+      margin-bottom: 8px;
+      font-size: 12px;
+      display: none;
+    }
+    .tracks { display: flex; flex-direction: column; gap: 7px; margin-bottom: 8px; }
+    .track-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 9px 11px;
+    }
+    .track-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 7px;
+    }
+    .row { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+    .title { font-weight: 600; font-size: 12px; }
+    .quota { font-weight: 700; font-size: 12px; }
+    .muted { color: var(--muted); font-size: 11px; }
+    .progress-wrap {
+      height: 6px;
+      background: #232d37;
+      border-radius: 999px;
+      overflow: hidden;
+      margin: 6px 0;
+    }
+    .progress-bar {
+      height: 100%;
+      background: var(--accent);
+      width: 0%;
+      transition: width 0.25s ease;
+    }
+    .status-pill {
+      background: var(--subcard);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px 9px;
+      margin-bottom: 8px;
+      font-size: 11px;
+      color: var(--muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .actions {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+    button {
+      border: 1px solid var(--border);
+      background: #1c2732;
+      color: var(--text);
+      padding: 8px 10px;
+      border-radius: 8px;
+      font-weight: 600;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    button.primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+    button:disabled { opacity: 0.55; cursor: not-allowed; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 11px;
+      margin-bottom: 8px;
+    }
+    .log-list { display: flex; flex-direction: column; gap: 6px; flex: 1; min-height: 140px; overflow-y: auto; }
+    .log-item {
+      border-top: 1px solid var(--border);
+      padding-top: 6px;
+      font-size: 12px;
+    }
+    .log-item:first-child { border-top: none; padding-top: 0; }
+    .outcome { font-weight: 600; font-size: 11px; }
+    .outcome.sent { color: var(--green); }
+    .outcome.queued { color: var(--amber); }
+    .outcome.dry_run { color: var(--accent); }
+    .outcome.skipped { color: var(--muted); }
+    .outcome.failed { color: var(--red); }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div class="brand">
+      <span>XRep</span>
+      <span id="modeBadge" class="badge">Auto</span>
+    </div>
+    <label class="toggle">
+      <input type="checkbox" id="enabledToggle" />
+      <span id="enabledLabel">Paused</span>
+    </label>
+  </div>
+
+  <div id="alertBox" class="alert"></div>
+
+  <div class="tracks">
+    <!-- Track 1: Auto-Replies -->
+    <div class="track-card">
+      <div class="row">
+        <span class="title">Auto-Replies</span>
+        <span id="quotaText" class="quota">0 / 0</span>
+      </div>
+      <div class="progress-wrap">
+        <div id="progressBar" class="progress-bar"></div>
+      </div>
+      <div class="row muted">
+        <span id="lastRunText">Last: —</span>
+        <span id="nextRunText">Next: —</span>
+      </div>
+    </div>
+
+    <!-- Track 2: Handshake -->
+    <div class="track-card">
+      <div class="row">
+        <span class="title">Handshake (Connect)</span>
+        <span id="handshakeCountText" class="quota">0 / 15</span>
+      </div>
+      <div class="progress-wrap">
+        <div id="handshakeBar" class="progress-bar" style="background: var(--green);"></div>
+      </div>
+      <div class="row muted">
+        <span id="lastHandshakeText">Last: —</span>
+        <span id="nextHandshakeText">Off</span>
+      </div>
+    </div>
+
+    <!-- Track 3: Daily Check-In -->
+    <div class="track-card">
+      <div class="row" style="margin-bottom: 3px;">
+        <span class="title">Daily Check-In</span>
+        <span id="checkInCadenceText" class="muted">4–5d / wk</span>
+      </div>
+      <div class="row muted">
+        <span id="lastCheckInText">Last: —</span>
+        <span id="nextCheckInText">Off</span>
+      </div>
+    </div>
+
+    <!-- Track 4 & 5: Mentions & Follow-Back -->
+    <div class="track-grid">
+      <div class="track-card">
+        <div class="row" style="margin-bottom: 3px;">
+          <span class="title">Mentions</span>
+          <span id="mentionsCountText" class="quota">0/20</span>
+        </div>
+        <div id="lastMentionText" class="muted">Last: —</div>
+        <div id="mentionsStatusText" class="muted">Next: Off</div>
+      </div>
+      <div class="track-card">
+        <div class="row" style="margin-bottom: 3px;">
+          <span class="title">Follow-Back</span>
+          <span id="followBackCountText" class="quota">0/12</span>
+        </div>
+        <div id="lastFollowBackText" class="muted">Last: —</div>
+        <div id="followBackStatusText" class="muted">Next: Off</div>
+      </div>
+    </div>
+
+    <!-- Track 6: Product Posts (2x/day) -->
+    <div class="track-card">
+      <div class="row" style="margin-bottom: 3px;">
+        <span class="title">Product Posts</span>
+        <span id="productPostsCountText" class="quota">0 / 2</span>
+      </div>
+      <div class="row muted">
+        <span id="lastProductPostText">Last: —</span>
+        <span id="nextProductPostText">Off</span>
+      </div>
+    </div>
+  </div>
+
+  <div id="statusPill" class="status-pill">Status: Idle</div>
+
+  <div id="desktopBridgeCard" class="card" style="padding: 8px 10px;">
+    <div class="row" style="margin-bottom: 4px;">
+      <strong style="font-size: 12px;">XRepMac Desktop</strong>
+      <span id="desktopBridgeBadge" class="muted">Offline (Standalone)</span>
+    </div>
+    <div id="desktopBridgeExecs" class="muted" style="font-size: 11px; margin-bottom: 6px;">Polling 127.0.0.1:4789 every 1m</div>
+    <button id="pollDesktopBtn" style="width: 100%; padding: 4px 8px; font-size: 11px;">Poll Mac App Now</button>
+  </div>
+
+  <div id="liveProgressCard" class="card" style="display: none;">
+    <div class="row">
+      <span id="liveStepText" style="font-size: 12px; font-weight: 600;">Working...</span>
+      <span id="livePercentText" class="muted">0%</span>
+    </div>
+    <div class="progress-wrap" style="margin-bottom: 0;">
+      <div id="liveProgressBar" class="progress-bar" style="background: var(--green);"></div>
+    </div>
+  </div>
+
+  <div class="actions">
+    <button id="runNowBtn" class="primary">Run 1 Now</button>
+    <button id="openOptionsBtn">Settings &amp; Queue <span id="queueCount"></span></button>
+  </div>
+
+  <div class="card" style="margin-bottom: 0; flex: 1; display: flex; flex-direction: column; min-height: 0;">
+    <div class="row" style="margin-bottom: 6px;">
+      <strong>Recent Activity</strong>
+      <div style="display:flex; align-items:center; gap:8px;">
+        <span class="muted" id="logCount">0</span>
+        <button id="clearActivityBtn" style="padding:2px 7px; font-size:11px;">Clear</button>
+      </div>
+    </div>
+    <div id="logList" class="log-list">
+      <div class="muted">No replies yet.</div>
+    </div>
+  </div>
+
+  <script type="module" src="./popup.ts"></script>
+</body>
+</html>

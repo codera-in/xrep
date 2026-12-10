@@ -1,0 +1,337 @@
+export type OperatingMode = 'auto' | 'approval' | 'dry_run';
+
+export type ExtensionStatus =
+  | 'idle'
+  | 'running'
+  | 'paused_challenge'
+  | 'paused_rate_limit'
+  | 'paused_logged_out'
+  | 'error';
+
+export interface TweetFilters {
+  minLikes: number;
+  maxAgeHours: number;
+  minFollowers: number;
+  maxFollowers: number;
+  authorCooldownHours: number;
+  blockedWords: string[];
+  skipReplies: boolean;
+}
+
+export interface TypingSpeedRange {
+  minMs: number;
+  maxMs: number;
+}
+
+export interface DailyPostConfig {
+  enabled: boolean;
+  frequency: '4_5_per_week' | 'daily';
+  windowStart: string; // "HH:MM" 24h local
+  windowEnd: string;   // "HH:MM" 24h local
+  template: string;
+  varyWithClaude: boolean;
+}
+
+export interface EngagementConfig {
+  replyToMentionsEnabled: boolean;
+  maxMentionRepliesPerDay: number;
+  followBackEnabled: boolean;
+  maxFollowBacksPerDay: number;
+  followerSyncEnabled?: boolean;
+}
+
+export type DiscoverySource = 'both' | 'search' | 'home';
+
+export interface HandshakeConfig {
+  enabled: boolean;
+  dailyTarget: number;
+  minDelayMinutes: number;
+  maxDelayMinutes: number;
+  followOnConnect: boolean;
+  queries: string[];
+}
+
+export type PostFormat =
+  | 'breakdown'
+  | 'build_in_public'
+  | 'tutorial'
+  | 'hot_take'
+  | 'one_liner'
+  | 'question';
+
+export type PostDriver =
+  | 'Bookmarks + Follows'
+  | 'Follows + Replies'
+  | 'Replies'
+  | 'Reposts';
+
+export type PostSlot = 'morning_tech' | 'evening_buildlog' | 'on_demand';
+
+export interface ProductPostsConfig {
+  enabled: boolean;
+  publishMode: 'approval' | 'auto';
+  morningStart: string;
+  morningEnd: string;
+  eveningStart: string;
+  eveningEnd: string;
+  bridgeUrl: string;
+  productsText: string;
+  manualNotes: string;
+}
+
+export interface ExtensionConfig {
+  enabled: boolean;
+  mode: OperatingMode;
+  anthropicApiKey: string;
+  claudeModel: string;
+  typesafeApiKey: string;
+  dailyTargetMin: number;
+  dailyTargetMax: number;
+  activeHoursStart: number; // 0-23 local hour
+  activeHoursEnd: number;   // 0-23 local hour
+  minDelayMinutes: number;
+  maxDelayMinutes: number;
+  niches: string[];
+  communityUrls: string[];
+  discoverySource?: DiscoverySource;
+  xHandle?: string;
+  reuseBackgroundTab: boolean;
+  userBio: string;
+  personaPrompt: string;
+  filters: TweetFilters;
+  typingSpeed: TypingSpeedRange;
+  dailyPost: DailyPostConfig;
+  productPosts?: ProductPostsConfig;
+  engagement: EngagementConfig;
+  handshake: HandshakeConfig;
+}
+
+export type TrackName =
+  | 'auto_reply'
+  | 'handshake'
+  | 'daily_post'
+  | 'mentions'
+  | 'follow_back'
+  | 'product_posts';
+
+export interface TriggerLogEntry {
+  id: string;
+  timestamp: number;
+  track: TrackName;
+  trigger: 'alarm' | 'manual';
+  candidatesScanned: number;
+  skippedCount: number;
+  sentCount: number;
+  outcome: 'sent' | 'queued' | 'dry_run' | 'skipped' | 'deferred' | 'failed';
+  reason?: string;
+}
+
+export interface DailyStats {
+  date: string; // YYYY-MM-DD local
+  todayTarget: number;
+  repliesSent: number;
+  mentionRepliesSent: number;
+  followBacksSent: number;
+  handshakesSent: number;
+  productPostsSent?: number;
+  triggerCounts?: Partial<Record<TrackName, number>>;
+  lastRunAt?: number;
+  nextRunAt?: number;
+  lastHandshakeAt?: number;
+  nextHandshakeAt?: number;
+  lastDailyPostDate?: string;
+  lastDailyPostAt?: number;
+  recentDailyPostDates?: string[];
+  nextDailyPostAt?: number;
+  lastProductPostAt?: number;
+  nextProductPostAt?: number;
+  lastMentionAt?: number;
+  nextMentionAt?: number;
+  lastFollowBackAt?: number;
+  nextFollowBackAt?: number;
+  nextFollowerSyncAt?: number;
+  lastAnyActionAt?: number;
+  cooldownUntil?: number;
+  status: ExtensionStatus;
+  statusMessage?: string;
+  runProgress?: number;
+  runStep?: string;
+  managedTabId?: number;
+}
+
+export interface TweetCandidate {
+  tweetId: string;
+  authorHandle: string;
+  authorName: string;
+  text: string;
+  timestampIso: string;
+  likeCount: number;
+  replyCount: number;
+  isPromoted: boolean;
+  isReply: boolean;
+  url: string;
+  authorFollowers?: number;
+}
+
+export interface ReplyLogEntry {
+  id: string;
+  timestamp: number;
+  tweetId: string;
+  tweetUrl: string;
+  authorHandle: string;
+  tweetSnippet: string;
+  replyText: string;
+  niche: string;
+  outcome: 'sent' | 'queued' | 'dry_run' | 'skipped' | 'failed';
+  filterDetails?: string;
+  error?: string;
+}
+
+export interface QueuedReply {
+  id: string;
+  createdAt: number;
+  tweetId: string;
+  tweetUrl: string;
+  authorHandle: string;
+  tweetText: string;
+  replyText: string;
+  niche: string;
+}
+
+export interface QueuedPost {
+  id: string;
+  createdAt: number;
+  slot: PostSlot;
+  format: PostFormat;
+  driver: PostDriver;
+  title: string;
+  postText: string;
+  sourceSummary: string;
+}
+
+export type StudioAgentId =
+  | 'researcher'
+  | 'post_mortem'
+  | 'news_radar'
+  | 'hook_lab'
+  | 'reply_radar'
+  | 'analytics_coach';
+
+export interface StudioReportItem {
+  title: string;
+  detail: string;
+  url?: string;
+  hookText?: string;
+  format?: PostFormat;
+}
+
+export interface StudioAgentReport {
+  agentId: StudioAgentId;
+  updatedAt: number;
+  summary: string;
+  items: StudioReportItem[];
+}
+
+export type StudioState = Partial<Record<StudioAgentId, StudioAgentReport>>;
+
+export interface BridgeContext {
+  repos: Array<{ name: string; recentCommits: string[]; techStack: string[] }>;
+  claudeHighlights: string[];
+  generatedAt: number;
+}
+
+export type BackgroundMessage =
+  | { type: 'GET_STATE' }
+  | { type: 'SET_ENABLED'; enabled: boolean }
+  | { type: 'RUN_NOW' }
+  | { type: 'RUN_DAILY_POST_NOW' }
+  | { type: 'RUN_PRODUCT_POST_NOW'; slot?: PostSlot; format?: PostFormat }
+  | { type: 'RUN_MENTIONS_NOW' }
+  | { type: 'RUN_FOLLOW_BACK_NOW' }
+  | { type: 'RUN_HANDSHAKE_NOW' }
+  | { type: 'RUN_FOLLOWER_SYNC_NOW' }
+  | { type: 'APPROVE_QUEUED'; id: string; editedText?: string }
+  | { type: 'DISCARD_QUEUED'; id: string }
+  | { type: 'APPROVE_POST'; id: string; editedText?: string }
+  | { type: 'DISCARD_POST'; id: string }
+  | { type: 'RUN_STUDIO_AGENT'; agentId: StudioAgentId }
+  | { type: 'GENERATE_HOOKS'; idea: string; format: PostFormat; useBridge: boolean }
+  | { type: 'EXPAND_HOOK_TO_POST'; hookText: string; format: PostFormat; idea?: string }
+  | { type: 'TEST_BRIDGE'; bridgeUrl: string }
+  | { type: 'TEST_API_KEY'; apiKey: string; model: string }
+  | { type: 'TEST_JEV_KEY'; apiKey: string }
+  | { type: 'POLL_DESKTOP_NOW' }
+  | { type: 'CONFIG_UPDATED' };
+
+export type ContentMessage =
+  | { type: 'SCAN_TWEETS'; filters: TweetFilters; excludeTweetIds: string[]; cooldownHandles: string[] }
+  | { type: 'SCAN_MENTIONS'; excludeTweetIds: string[]; maxAgeHours: number }
+  | { type: 'GET_FOLLOWER_COUNT'; handle: string }
+  | { type: 'POST_REPLY'; tweetId: string; replyText: string; typingSpeed: TypingSpeedRange; dryRun: boolean }
+  | { type: 'PUBLISH_POST'; postText: string; typingSpeed: TypingSpeedRange; dryRun: boolean }
+  | { type: 'FOLLOW_BACK_FOLLOWERS'; maxCount: number; dryRun: boolean }
+  | { type: 'FOLLOW_ON_PAGE'; handle: string; dryRun: boolean }
+  | { type: 'SCAN_FOLLOWERS'; maxFollowersToScan?: number }
+  | { type: 'LI_PUBLISH_POST'; postText: string; dryRun: boolean }
+  | { type: 'LI_PUBLISH_COMMENT'; commentText: string; dryRun: boolean }
+  | { type: 'LI_SCAN_FEED' };
+
+export interface DesktopJob {
+  id: string;
+  accountId: string;
+  accountLabel: string;
+  platform: 'x' | 'linkedin';
+  action: 'PUBLISH_POST' | 'PUBLISH_REPLY' | 'SCAN_FEED';
+  text: string;
+  targetUrl?: string;
+  dryRun: boolean;
+}
+
+export interface DesktopBridgeStatus {
+  connected: boolean;
+  lastPollAt?: number;
+  currentJob?: string;
+  recentExecutions: Array<{
+    id: string;
+    timestamp: number;
+    accountLabel: string;
+    action: string;
+    ok: boolean;
+    message: string;
+  }>;
+}
+
+export interface FollowerDiffEntry {
+  date: string;
+  syncedAt: number;
+  totalCount: number;
+  newFollowers: string[];
+  unfollowers: string[];
+  complete: boolean;
+}
+
+export interface FollowerTrackerState {
+  snapshot: string[];
+  lastSyncedAt?: number;
+  history: FollowerDiffEntry[];
+}
+
+export type FollowerScanResult =
+  | { ok: true; handles: string[]; complete: boolean }
+  | { ok: false; reason: 'logged_out' | 'challenge' | 'rate_limited' | 'error'; message: string };
+
+export type FollowBackResult =
+  | { ok: true; followedHandles: string[] }
+  | { ok: false; reason: 'logged_out' | 'challenge' | 'rate_limited' | 'error'; message: string };
+
+export type FollowerCountResult =
+  | { ok: true; followers: number }
+  | { ok: false; message: string };
+
+export type ScanResult =
+  | { ok: true; tweets: TweetCandidate[] }
+  | { ok: false; reason: 'logged_out' | 'challenge' | 'rate_limited' | 'error'; message: string };
+
+export type PostResult =
+  | { ok: true }
+  | { ok: false; reason: 'not_found' | 'challenge' | 'rate_limited' | 'logged_out' | 'error'; message: string };

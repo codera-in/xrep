@@ -1,0 +1,287 @@
+import { clearLogs } from '../shared/storage';
+import type { DailyStats, DesktopBridgeStatus, ExtensionConfig, QueuedPost, QueuedReply, ReplyLogEntry } from '../shared/types';
+
+interface StateResponse {
+  config: ExtensionConfig;
+  stats: DailyStats;
+  logs: ReplyLogEntry[];
+  queue: QueuedReply[];
+  postQueue?: QueuedPost[];
+  desktopStatus?: DesktopBridgeStatus;
+}
+
+const enabledToggle = document.getElementById('enabledToggle') as HTMLInputElement;
+const enabledLabel = document.getElementById('enabledLabel') as HTMLSpanElement;
+const modeBadge = document.getElementById('modeBadge') as HTMLSpanElement;
+const alertBox = document.getElementById('alertBox') as HTMLDivElement;
+
+const quotaText = document.getElementById('quotaText') as HTMLElement;
+const progressBar = document.getElementById('progressBar') as HTMLDivElement;
+const lastRunText = document.getElementById('lastRunText') as HTMLSpanElement;
+const nextRunText = document.getElementById('nextRunText') as HTMLSpanElement;
+
+const handshakeCountText = document.getElementById('handshakeCountText') as HTMLSpanElement;
+const handshakeBar = document.getElementById('handshakeBar') as HTMLDivElement;
+const lastHandshakeText = document.getElementById('lastHandshakeText') as HTMLSpanElement;
+const nextHandshakeText = document.getElementById('nextHandshakeText') as HTMLSpanElement;
+
+const checkInCadenceText = document.getElementById('checkInCadenceText') as HTMLSpanElement;
+const lastCheckInText = document.getElementById('lastCheckInText') as HTMLSpanElement;
+const nextCheckInText = document.getElementById('nextCheckInText') as HTMLSpanElement;
+
+const mentionsCountText = document.getElementById('mentionsCountText') as HTMLSpanElement;
+const lastMentionText = document.getElementById('lastMentionText') as HTMLDivElement;
+const mentionsStatusText = document.getElementById('mentionsStatusText') as HTMLDivElement;
+
+const followBackCountText = document.getElementById('followBackCountText') as HTMLSpanElement;
+const lastFollowBackText = document.getElementById('lastFollowBackText') as HTMLDivElement;
+const followBackStatusText = document.getElementById('followBackStatusText') as HTMLDivElement;
+const productPostsCountText = document.getElementById('productPostsCountText') as HTMLSpanElement | null;
+const lastProductPostText = document.getElementById('lastProductPostText') as HTMLSpanElement | null;
+const nextProductPostText = document.getElementById('nextProductPostText') as HTMLSpanElement | null;
+const desktopBridgeBadge = document.getElementById('desktopBridgeBadge') as HTMLSpanElement | null;
+const desktopBridgeExecs = document.getElementById('desktopBridgeExecs') as HTMLDivElement | null;
+const pollDesktopBtn = document.getElementById('pollDesktopBtn') as HTMLButtonElement | null;
+
+const statusPill = document.getElementById('statusPill') as HTMLDivElement;
+const runNowBtn = document.getElementById('runNowBtn') as HTMLButtonElement;
+const openOptionsBtn = document.getElementById('openOptionsBtn') as HTMLButtonElement;
+const queueCount = document.getElementById('queueCount') as HTMLSpanElement;
+const liveProgressCard = document.getElementById('liveProgressCard') as HTMLDivElement;
+const liveStepText = document.getElementById('liveStepText') as HTMLSpanElement;
+const livePercentText = document.getElementById('livePercentText') as HTMLSpanElement;
+const liveProgressBar = document.getElementById('liveProgressBar') as HTMLDivElement;
+const logList = document.getElementById('logList') as HTMLDivElement;
+const logCount = document.getElementById('logCount') as HTMLSpanElement;
+const clearActivityBtn = document.getElementById('clearActivityBtn') as HTMLButtonElement;
+
+function formatLastTime(ts?: number): string {
+  if (!ts) return 'Last: —';
+  const d = new Date(ts);
+  const today = new Date();
+  const sameDay =
+    d.getFullYear() === today.getFullYear() &&
+    d.getMonth() === today.getMonth() &&
+    d.getDate() === today.getDate();
+  const timeStr = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  if (sameDay) return `Last: ${timeStr}`;
+  const dayStr = d.toLocaleDateString([], { month: 'short', day: 'numeric' });
+  return `Last: ${dayStr}, ${timeStr}`;
+}
+
+function formatNextRun(nextRunAt?: number): string {
+  if (!nextRunAt) return 'Next: —';
+  const diffMs = nextRunAt - Date.now();
+  if (diffMs < -60_000) return 'Next: Rescheduling...';
+  const timeStr = new Date(nextRunAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  const diffMin = Math.max(0, Math.round(diffMs / 60000));
+  if (diffMin < 1) return `Next: ${timeStr} (<1m)`;
+  if (diffMin < 60) return `Next: ${timeStr} (${diffMin}m)`;
+  const hrs = Math.floor(diffMin / 60);
+  const mins = diffMin % 60;
+  return `Next: ${timeStr} (${hrs}h ${mins}m)`;
+}
+
+function escapeHtml(s: string): string {
+  return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+}
+
+function render(state: StateResponse): void {
+  const { config, stats, logs, queue } = state;
+
+  enabledToggle.checked = false;
+  enabledToggle.disabled = true;
+  enabledLabel.textContent = 'Safe Copilot';
+
+  modeBadge.textContent = 'Manual Only';
+
+  if (stats.status === 'running') {
+    runNowBtn.disabled = true;
+    runNowBtn.textContent = 'Running...';
+    alertBox.style.display = 'none';
+    liveProgressCard.style.display = 'block';
+    const pct = stats.runProgress ?? 10;
+    liveStepText.textContent = stats.runStep || 'Running...';
+    livePercentText.textContent = `${pct}%`;
+    liveProgressBar.style.width = `${pct}%`;
+  } else {
+    runNowBtn.disabled = false;
+    runNowBtn.textContent = 'Run 1 Now';
+    liveProgressCard.style.display = 'none';
+    if (!config.anthropicApiKey.trim()) {
+      alertBox.style.display = 'block';
+      alertBox.textContent = 'Add your Anthropic Claude API key in Settings to get started.';
+    } else if (
+      stats.status === 'paused_challenge' ||
+      stats.status === 'paused_rate_limit' ||
+      stats.status === 'paused_logged_out' ||
+      stats.status === 'error'
+    ) {
+      alertBox.style.display = 'block';
+      alertBox.textContent = stats.statusMessage || `Paused (${stats.status})`;
+    } else {
+      alertBox.style.display = 'none';
+    }
+  }
+
+  // Track 1: Auto-Replies
+  quotaText.textContent = `${stats.repliesSent} / ${stats.todayTarget}`;
+  const pct = stats.todayTarget > 0 ? Math.min(100, Math.round((stats.repliesSent / stats.todayTarget) * 100)) : 0;
+  progressBar.style.width = `${pct}%`;
+  lastRunText.textContent = formatLastTime(stats.lastRunAt);
+  nextRunText.textContent = config.enabled ? formatNextRun(stats.nextRunAt) : 'Paused';
+
+  // Track 2: Handshake
+  const hsTarget = config.handshake?.dailyTarget ?? 15;
+  const hsSent = stats.handshakesSent ?? 0;
+  handshakeCountText.textContent = `${hsSent} / ${hsTarget}`;
+  const hsPct = hsTarget > 0 ? Math.min(100, Math.round((hsSent / hsTarget) * 100)) : 0;
+  handshakeBar.style.width = `${hsPct}%`;
+  lastHandshakeText.textContent = formatLastTime(stats.lastHandshakeAt);
+  nextHandshakeText.textContent = config.handshake?.enabled ? formatNextRun(stats.nextHandshakeAt) : 'Off';
+
+  // Track 3: Daily Check-In
+  checkInCadenceText.textContent = config.dailyPost?.frequency === 'daily' ? 'Every day' : '4–5d / wk';
+  lastCheckInText.textContent = formatLastTime(stats.lastDailyPostAt);
+  if (config.dailyPost?.enabled && stats.nextDailyPostAt) {
+    const dt = new Date(stats.nextDailyPostAt);
+    nextCheckInText.textContent = `Next: ${dt.toLocaleDateString([], { weekday: 'short' })} ${dt.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;
+  } else {
+    nextCheckInText.textContent = config.dailyPost?.enabled ? 'Next: Pending' : 'Off';
+  }
+
+  // Track 4 & 5: Mentions & Follow-Back
+  mentionsCountText.textContent = `${stats.mentionRepliesSent ?? 0}/${config.engagement?.maxMentionRepliesPerDay ?? 20}`;
+  lastMentionText.textContent = formatLastTime(stats.lastMentionAt);
+  mentionsStatusText.textContent = config.engagement?.replyToMentionsEnabled
+    ? formatNextRun(stats.nextMentionAt)
+    : 'Off';
+
+  followBackCountText.textContent = `${stats.followBacksSent ?? 0}/${config.engagement?.maxFollowBacksPerDay ?? 12}`;
+  lastFollowBackText.textContent = formatLastTime(stats.lastFollowBackAt);
+  followBackStatusText.textContent = config.engagement?.followBackEnabled
+    ? formatNextRun(stats.nextFollowBackAt)
+    : 'Off';
+
+  if (productPostsCountText && lastProductPostText && nextProductPostText) {
+    productPostsCountText.textContent = `${stats.productPostsSent ?? 0} / 2`;
+    lastProductPostText.textContent = formatLastTime(stats.lastProductPostAt);
+    nextProductPostText.textContent = config.productPosts?.enabled
+      ? formatNextRun(stats.nextProductPostAt)
+      : 'Off';
+  }
+
+  statusPill.textContent = `Status: ${stats.status === 'running' ? stats.runStep || 'Running...' : stats.statusMessage || 'Idle'}`;
+  const totalQueued = queue.length + (state.postQueue?.length ?? 0);
+  queueCount.textContent = totalQueued > 0 ? `(${totalQueued})` : '';
+
+  if (desktopBridgeBadge && desktopBridgeExecs && state.desktopStatus) {
+    const ds = state.desktopStatus;
+    desktopBridgeBadge.textContent = ds.connected ? 'Connected ✓' : 'Offline (Standalone)';
+    desktopBridgeBadge.style.color = ds.connected ? 'var(--green)' : 'var(--muted)';
+    if (ds.currentJob) {
+      desktopBridgeExecs.textContent = `Executing: ${ds.currentJob}`;
+    } else if (ds.recentExecutions.length > 0) {
+      desktopBridgeExecs.innerHTML = ds.recentExecutions
+        .slice(0, 3)
+        .map((e) => `<div>${escapeHtml(e.accountLabel)} · ${escapeHtml(e.action)} · <span style="color:${e.ok ? 'var(--green)' : 'var(--red)'}">${e.ok ? 'ok' : 'err'}</span></div>`)
+        .join('');
+    } else {
+      desktopBridgeExecs.textContent = 'Polling 127.0.0.1:4789 every 1m';
+    }
+  }
+
+  const recentActions = logs.filter((l) => l.outcome !== 'skipped');
+  logCount.textContent = String(recentActions.length);
+
+  if (recentActions.length === 0) {
+    logList.innerHTML = '<div class="muted">No replies yet.</div>';
+  } else {
+    logList.innerHTML = recentActions
+      .slice(0, 15)
+      .map(
+        (l) => {
+          const sentAt = new Date(l.timestamp).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+          return `
+      <a class="log-item" href="${escapeHtml(l.tweetUrl)}" target="_blank" rel="noopener noreferrer" style="display:block; text-decoration:none; color:inherit;">
+        <div class="row">
+          <span>@${escapeHtml(l.authorHandle)} · <span class="muted">${escapeHtml(l.niche)}</span></span>
+          <span class="muted">${sentAt} · <span class="outcome ${l.outcome}">${l.outcome}</span></span>
+        </div>
+        <div class="muted" style="margin-top:2px;">${escapeHtml(l.replyText)}</div>
+      </a>`;
+        },
+      )
+      .join('');
+  }
+}
+
+let pollTimer: number | undefined;
+
+async function refresh(): Promise<void> {
+  const state = (await chrome.runtime.sendMessage({ type: 'GET_STATE' })) as StateResponse;
+  render(state);
+  if (state.stats.status === 'running' && !pollTimer) {
+    pollTimer = window.setInterval(() => {
+      refresh().catch(() => {});
+    }, 600);
+  } else if (state.stats.status !== 'running' && pollTimer) {
+    clearInterval(pollTimer);
+    pollTimer = undefined;
+  }
+}
+
+enabledToggle.addEventListener('change', async () => {
+  await chrome.runtime.sendMessage({ type: 'SET_ENABLED', enabled: enabledToggle.checked });
+  await refresh();
+});
+
+runNowBtn.addEventListener('click', async () => {
+  runNowBtn.disabled = true;
+  runNowBtn.textContent = 'Running...';
+  if (!pollTimer) {
+    pollTimer = window.setInterval(() => {
+      refresh().catch(() => {});
+    }, 600);
+  }
+  try {
+    await chrome.runtime.sendMessage({ type: 'RUN_NOW' });
+    await refresh();
+  } finally {
+    if (pollTimer) {
+      clearInterval(pollTimer);
+      pollTimer = undefined;
+    }
+    runNowBtn.disabled = false;
+    runNowBtn.textContent = 'Run 1 Now';
+  }
+});
+
+openOptionsBtn.addEventListener('click', () => {
+  chrome.runtime.openOptionsPage();
+});
+
+clearActivityBtn.addEventListener('click', async () => {
+  await clearLogs();
+  await refresh();
+});
+
+pollDesktopBtn?.addEventListener('click', async () => {
+  if (!pollDesktopBtn) return;
+  pollDesktopBtn.disabled = true;
+  pollDesktopBtn.textContent = 'Polling...';
+  try {
+    await chrome.runtime.sendMessage({ type: 'POLL_DESKTOP_NOW' });
+    await refresh();
+  } finally {
+    pollDesktopBtn.disabled = false;
+    pollDesktopBtn.textContent = 'Poll Mac App Now';
+  }
+});
+
+// Keep sidebar live when background tracks update storage
+chrome.storage?.onChanged?.addListener?.(() => {
+  refresh().catch(() => {});
+});
+
+refresh();

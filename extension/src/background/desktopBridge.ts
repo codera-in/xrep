@@ -1,0 +1,239 @@
+import { getConfig, saveConfig } from '../shared/storage';
+import type { ContentMessage, DesktopBridgeStatus, DesktopJob, PostResult, ScanResult } from '../shared/types';
+
+export const DESKTOP_BRIDGE_URL = 'http://127.0.0.1:4789';
+export const DESKTOP_POLL_ALARM_NAME = 'xrep_desktop_poll';
+const DESKTOP_STATUS_KEY = 'xrep_desktop_status';
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+export async function getDesktopBridgeStatus(): Promise<DesktopBridgeStatus> {
+  const res = await chrome.storage.local.get(DESKTOP_STATUS_KEY);
+  const raw = res[DESKTOP_STATUS_KEY] as Partial<DesktopBridgeStatus> | undefined;
+  return {
+    connected: Boolean(raw?.connected),
+    lastPollAt: raw?.lastPollAt,
+    currentJob: raw?.currentJob,
+    recentExecutions: raw?.recentExecutions ?? [],
+  };
+}
+
+async function saveDesktopBridgeStatus(status: DesktopBridgeStatus): Promise<void> {
+  await chrome.storage.local.set({ [DESKTOP_STATUS_KEY]: status });
+}
+
+async function openOrUpdateTargetTab(url: string): Promise<number> {
+  const hostPattern = url.includes('linkedin.com') ? 'https://www.linkedin.com/*' : 'https://x.com/*';
+  const existing = await chrome.tabs.query({ url: hostPattern });
+  let tabId: number;
+  if (existing[0]?.id) {
+    tabId = existing[0].id;
+    await chrome.tabs.update(tabId, { url, active: false });
+  } else {
+    const created = await chrome.tabs.create({ url, active: false });
+    if (!created.id) throw new Error(`Failed to open tab for ${url}`);
+    tabId = created.id;
+  }
+
+  for (let i = 0; i < 20; i++) {
+    const tab = await chrome.tabs.get(tabId);
+    if (tab.status === 'complete') break;
+    await sleep(400);
+  }
+  await sleep(1800);
+  return tabId;
+}
+
+async function sendResultToMac(
+  job: DesktopJob,
+  ok: boolean,
+  message: string,
+  fetchFn: typeof fetch,
+  data?: unknown,
+  reason?: string,
+): Promise<void> {
+  // The controller counts rate_limited and challenge as strikes and pauses dispatch; it ignores the rest.
+  await fetchFn(`${DESKTOP_BRIDGE_URL}/jobs/${encodeURIComponent(job.id)}/result`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ ok, message, data, reason }),
+  }).catch(() => {});
+
+  if (!ok) {
+    await fetchFn(`${DESKTOP_BRIDGE_URL}/telemetry`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        level: 'ERROR',
+        source: job.accountLabel || job.platform,
+        message: `${job.action} failed: ${message}`,
+      }),
+    }).catch(() => {});
+  }
+}
+
+export async function pollDesktopBridge(fetchFn: typeof fetch = fetch): Promise<DesktopBridgeStatus> {
+  const status = await getDesktopBridgeStatus();
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 2500);
+
+  let jobs: DesktopJob[] = [];
+  try {
+    const res = await fetchFn(`${DESKTOP_BRIDGE_URL}/jobs/pending`, { signal: controller.signal });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = (await res.json()) as { jobs?: DesktopJob[] };
+    jobs = Array.isArray(data.jobs) ? data.jobs : [];
+    status.connected = true;
+    status.lastPollAt = Date.now();
+  } catch {
+    status.connected = false;
+    status.currentJob = undefined;
+    await saveDesktopBridgeStatus(status);
+    return status;
+  } finally {
+    clearTimeout(timer);
+  }
+
+  if (jobs.length === 0) {
+    status.currentJob = undefined;
+    await saveDesktopBridgeStatus(status);
+    return status;
+  }
+
+  const config = await getConfig();
+  // Sync fine-tuning settings from XRepMac desktop app when connected
+  try {
+    const cfgRes = await fetchFn(`${DESKTOP_BRIDGE_URL}/config`);
+    if (cfgRes.ok) {
+      const remote = (await cfgRes.json()) as {
+        ok?: boolean;
+        dryRun?: boolean;
+        discoverySource?: 'both' | 'search' | 'home';
+        minFollowers?: number;
+        maxFollowers?: number;
+        maxPostAgeHours?: number;
+        authorCooldownHours?: number;
+      };
+      if (remote.ok) {
+        if (typeof remote.dryRun === 'boolean') config.mode = remote.dryRun ? 'dry_run' : config.mode === 'dry_run' ? 'approval' : config.mode;
+        if (remote.discoverySource) config.discoverySource = remote.discoverySource;
+        if (typeof remote.minFollowers === 'number') config.filters.minFollowers = remote.minFollowers;
+        if (typeof remote.maxFollowers === 'number') config.filters.maxFollowers = remote.maxFollowers;
+        if (typeof remote.maxPostAgeHours === 'number') config.filters.maxAgeHours = remote.maxPostAgeHours;
+        if (typeof remote.authorCooldownHours === 'number') config.filters.authorCooldownHours = remote.authorCooldownHours;
+        await saveConfig(config);
+      }
+    }
+  } catch {
+    // non-fatal config sync error
+  }
+
+  for (const job of jobs) {
+    status.currentJob = `${job.accountLabel} · ${job.action}`;
+    await saveDesktopBridgeStatus(status);
+
+    let ok = false;
+    let message = 'Unknown error';
+    let resultData: unknown;
+    let failReason: string | undefined;
+    try {
+      if (job.platform === 'linkedin') {
+        const targetUrl = job.targetUrl?.trim() || 'https://www.linkedin.com/feed/';
+        const tabId = await openOrUpdateTargetTab(targetUrl);
+        if (job.action === 'PUBLISH_POST') {
+          const res = (await chrome.tabs.sendMessage(tabId, {
+            type: 'LI_PUBLISH_POST',
+            postText: job.text,
+            dryRun: job.dryRun,
+          } satisfies ContentMessage)) as PostResult;
+          ok = res.ok;
+          failReason = res.ok ? undefined : res.reason;
+          message = res.ok ? (job.dryRun ? 'Dry-run LinkedIn post simulated' : 'Posted on LinkedIn') : res.message;
+        } else if (job.action === 'PUBLISH_REPLY') {
+          const res = (await chrome.tabs.sendMessage(tabId, {
+            type: 'LI_PUBLISH_COMMENT',
+            commentText: job.text,
+            dryRun: job.dryRun,
+          } satisfies ContentMessage)) as PostResult;
+          ok = res.ok;
+          failReason = res.ok ? undefined : res.reason;
+          message = res.ok ? 'Commented on LinkedIn' : res.message;
+        } else if (job.action === 'SCAN_FEED') {
+          const res = (await chrome.tabs.sendMessage(tabId, {
+            type: 'LI_SCAN_FEED',
+          } satisfies ContentMessage)) as ScanResult;
+          ok = res.ok;
+          failReason = res.ok ? undefined : res.reason;
+          message = res.ok ? `Scanned ${res.tweets.length} LinkedIn posts` : res.message;
+        }
+      } else {
+        const targetUrl =
+          job.targetUrl?.trim() ||
+          (job.action === 'SCAN_FEED' ? 'https://x.com/home' : 'https://x.com/compose/post');
+        const tabId = await openOrUpdateTargetTab(targetUrl);
+        if (job.action === 'PUBLISH_POST') {
+          const res = (await chrome.tabs.sendMessage(tabId, {
+            type: 'PUBLISH_POST',
+            postText: job.text,
+            typingSpeed: config.typingSpeed,
+            dryRun: job.dryRun,
+          } satisfies ContentMessage)) as PostResult;
+          ok = res.ok;
+          failReason = res.ok ? undefined : res.reason;
+          message = res.ok ? (job.dryRun ? 'Dry-run X post simulated' : 'Posted on X') : res.message;
+        } else if (job.action === 'PUBLISH_REPLY') {
+          const tweetIdMatch = targetUrl.match(/\/status\/(\d+)/);
+          const tweetId = tweetIdMatch ? tweetIdMatch[1] : '';
+          const res = (await chrome.tabs.sendMessage(tabId, {
+            type: 'POST_REPLY',
+            tweetId,
+            replyText: job.text,
+            typingSpeed: config.typingSpeed,
+            dryRun: job.dryRun,
+          } satisfies ContentMessage)) as PostResult;
+          ok = res.ok;
+          failReason = res.ok ? undefined : res.reason;
+          message = res.ok ? (job.dryRun ? 'Dry-run X reply simulated' : 'Replied on X') : res.message;
+        } else if (job.action === 'SCAN_FEED') {
+          const res = (await chrome.tabs.sendMessage(tabId, {
+            type: 'SCAN_TWEETS',
+            filters: config.filters,
+            excludeTweetIds: [],
+            cooldownHandles: [],
+          } satisfies ContentMessage)) as ScanResult;
+          ok = res.ok;
+          failReason = res.ok ? undefined : res.reason;
+          resultData = res.ok ? res.tweets : undefined;
+          message = res.ok ? `Scanned ${res.tweets.length} X posts` : res.message;
+        }
+      }
+    } catch (err) {
+      ok = false;
+      message = err instanceof Error ? err.message : String(err);
+    }
+
+    await sendResultToMac(job, ok, message, fetchFn, resultData, failReason);
+    status.recentExecutions.unshift({
+      id: job.id,
+      timestamp: Date.now(),
+      accountLabel: job.accountLabel || job.platform,
+      action: job.action,
+      ok,
+      message,
+    });
+    status.recentExecutions = status.recentExecutions.slice(0, 5);
+  }
+
+  status.currentJob = undefined;
+  await saveDesktopBridgeStatus(status);
+  return status;
+}
+
+export async function ensureDesktopPollAlarm(): Promise<void> {
+  const existing = await chrome.alarms.get?.(DESKTOP_POLL_ALARM_NAME);
+  if (!existing) {
+    await chrome.alarms.create(DESKTOP_POLL_ALARM_NAME, { periodInMinutes: 1 });
+  }
+}

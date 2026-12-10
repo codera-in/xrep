@@ -1,0 +1,632 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  ALARM_NAME,
+  approveQueuedPost,
+  approveQueuedReply,
+  DAILY_POST_ALARM_NAME,
+  HANDSHAKE_ALARM_NAME,
+  isCycleRunning,
+  runCycle,
+  runDailyPost,
+  runFollowBackCycle,
+  runFollowerSyncCycle,
+  runHandshakeCycle,
+  runMentionsCycle,
+  runProductPostCycle,
+  scheduleDailyPost,
+  scheduleHandshake,
+  scheduleNextRun,
+} from '../src/background/orchestrator';
+import { addToQueue, DEFAULT_CONFIG, getLogs, saveConfig, saveStats } from '../src/shared/storage';
+
+function setupChromeEnv(options?: {
+  scanResponse?: unknown;
+  followerResponse?: unknown;
+  postResponse?: unknown;
+  publishResponse?: unknown;
+  followBackResponse?: unknown;
+  followerScanResponse?: unknown;
+}) {
+  const store: Record<string, unknown> = {};
+  const alarms: Record<string, unknown> = {};
+  const alarmListeners: Array<(a: { name: string }) => Promise<void> | void> = [];
+  const messageListeners: Array<(msg: unknown, sender: unknown, sendResponse: (r: unknown) => void) => boolean | void> = [];
+  const installListeners: Array<() => Promise<void> | void> = [];
+
+  (globalThis as unknown as { chrome: unknown }).chrome = {
+    storage: {
+      local: {
+        get: async (keys: string | string[]) => {
+          if (typeof keys === 'string') return keys in store ? { [keys]: store[keys] } : {};
+          const out: Record<string, unknown> = {};
+          for (const k of keys) if (k in store) out[k] = store[k];
+          return out;
+        },
+        set: async (items: Record<string, unknown>) => Object.assign(store, items),
+      },
+    },
+    alarms: {
+      clear: async (name: string) => {
+        delete alarms[name];
+        return true;
+      },
+      create: async (name: string, info: unknown) => {
+        alarms[name] = info;
+      },
+      onAlarm: {
+        addListener: (fn: (a: { name: string }) => void) => alarmListeners.push(fn),
+      },
+    },
+    tabs: {
+      get: async (id: number) => ({ id, status: 'complete' }),
+      update: async (id: number) => ({ id, status: 'complete' }),
+      create: async () => ({ id: 99, status: 'complete' }),
+      query: async () => [{ id: 88, status: 'complete' }],
+      sendMessage: async (_tabId: number, msg: { type: string }) => {
+        if (msg.type === 'SCAN_TWEETS' || msg.type === 'SCAN_MENTIONS') {
+          return (
+            options?.scanResponse ?? {
+              ok: true,
+              tweets: [
+                {
+                  tweetId: 't100',
+                  authorHandle: 'indiebuilder',
+                  authorName: 'Indie Builder',
+                  text: 'Just launched our new AI SaaS MVP today! #buildinpublic',
+                  timestampIso: new Date().toISOString(),
+                  likeCount: 12,
+                  replyCount: 2,
+                  isPromoted: false,
+                  isReply: false,
+                  url: 'https://x.com/indiebuilder/status/t100',
+                },
+              ],
+            }
+          );
+        }
+        if (msg.type === 'GET_FOLLOWER_COUNT') {
+          return options?.followerResponse ?? { ok: true, followers: 3500 };
+        }
+        if (msg.type === 'POST_REPLY') {
+          return options?.postResponse ?? { ok: true };
+        }
+        if (msg.type === 'PUBLISH_POST') {
+          return options?.publishResponse ?? { ok: true };
+        }
+        if (msg.type === 'FOLLOW_BACK_FOLLOWERS') {
+          return options?.followBackResponse ?? { ok: true, followedHandles: ['alice', 'bob'] };
+        }
+        if (msg.type === 'SCAN_FOLLOWERS') {
+          return options?.followerScanResponse ?? { ok: true, handles: ['alice', 'bob'], complete: true };
+        }
+        return { ok: true };
+      },
+    },
+    runtime: {
+      getPlatformInfo: (cb?: () => void) => cb?.(),
+      onInstalled: { addListener: (fn: () => void) => installListeners.push(fn) },
+      onMessage: { addListener: (fn: (m: unknown, s: unknown, sr: (r: unknown) => void) => boolean) => messageListeners.push(fn) },
+    },
+  };
+
+  return { store, alarms, alarmListeners, messageListeners, installListeners };
+}
+
+describe('orchestrator & background', () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('schedules next run and daily post when enabled', async () => {
+    const { alarms } = setupChromeEnv();
+    const cfg = {
+      ...DEFAULT_CONFIG,
+      enabled: true,
+      activeHoursStart: 0,
+      activeHoursEnd: 23,
+      dailyPost: { ...DEFAULT_CONFIG.dailyPost, enabled: true },
+    };
+    await saveConfig(cfg);
+    await scheduleNextRun(cfg);
+    await scheduleDailyPost(cfg);
+    expect(alarms[ALARM_NAME]).toBeDefined();
+    expect(alarms[DAILY_POST_ALARM_NAME]).toBeDefined();
+  });
+
+  it('runs a full reply cycle with Jev + Claude Haiku + follower check', { timeout: 20000 }, async () => {
+    setupChromeEnv();
+    await saveConfig({
+      ...DEFAULT_CONFIG,
+      enabled: true,
+      mode: 'auto',
+      anthropicApiKey: 'sk-ant-test',
+      typesafeApiKey: 'ts-test',
+      activeHoursStart: 0,
+      activeHoursEnd: 23,
+    });
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation(async (url: string) => {
+        if (url.includes('typesafe.ai')) {
+          return {
+            ok: true,
+            json: async () => ({
+              answers: {
+                is_relevant: { noul: 0.91 },
+                post_intent: { choice: 'build_in_public', confidence: 0.88 },
+                reply_quality: { score: 2, confidence: 0.9 },
+                virality_potential: { score: 2, confidence: 0.8 },
+              },
+            }),
+          };
+        }
+        return {
+          ok: true,
+          json: async () => ({
+            content: [{ type: 'text', text: 'congrats on shipping the mvp 🚀' }],
+          }),
+        };
+      }),
+    );
+
+    expect(isCycleRunning()).toBe(false);
+    await runCycle('manual');
+    const logs = await getLogs();
+    expect(logs[0].outcome).toBe('sent');
+    expect(logs[0].filterDetails).toContain('Jev: noul=0.91');
+  });
+
+  it('pauses safely on X challenge or rate limit', async () => {
+    setupChromeEnv({
+      scanResponse: { ok: false, reason: 'challenge', message: 'CAPTCHA detected' },
+    });
+    await saveConfig({
+      ...DEFAULT_CONFIG,
+      enabled: true,
+      anthropicApiKey: 'sk-ant-test',
+    });
+    await runCycle('manual');
+    const logs = await getLogs();
+    expect(logs.length).toBe(0);
+  });
+
+  it('runs daily post, mentions cycle, follow-back cycle, and approval queue', { timeout: 25000 }, async () => {
+    setupChromeEnv();
+    await saveConfig({
+      ...DEFAULT_CONFIG,
+      anthropicApiKey: 'sk-ant-test',
+      dailyPost: { ...DEFAULT_CONFIG.dailyPost, enabled: true, varyWithClaude: true },
+      engagement: {
+        replyToMentionsEnabled: true,
+        maxMentionRepliesPerDay: 20,
+        followBackEnabled: true,
+        maxFollowBacksPerDay: 12,
+      },
+    });
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({ content: [{ type: 'text', text: 'hey happy to connect 🙌' }] }),
+      }),
+    );
+
+    const dailyRes = await runDailyPost('manual');
+    expect(dailyRes.ok).toBe(true);
+
+    const mentionRes = await runMentionsCycle();
+    expect(mentionRes.ok).toBe(true);
+
+    const followRes = await runFollowBackCycle();
+    expect(followRes.ok).toBe(true);
+
+    await addToQueue({
+      id: 'q-approve',
+      createdAt: Date.now(),
+      tweetId: 't999',
+      tweetUrl: 'https://x.com/u/status/t999',
+      authorHandle: 'u',
+      tweetText: 'building in public!',
+      replyText: 'awesome work 🚀',
+      niche: '#buildinpublic',
+    });
+    const approved = await approveQueuedReply('q-approve');
+    expect(approved.ok).toBe(true);
+
+    const logs = await getLogs();
+    expect(logs.length).toBeGreaterThanOrEqual(4);
+  });
+
+  it('skips off-topic posts when Jev returns low noul', { timeout: 15000 }, async () => {
+    setupChromeEnv();
+    await saveConfig({
+      ...DEFAULT_CONFIG,
+      anthropicApiKey: 'sk-ant-test',
+      typesafeApiKey: 'ts-test',
+    });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          answers: {
+            is_relevant: { noul: 0.1 },
+            post_intent: { choice: 'off_topic', confidence: 0.9 },
+            reply_quality: { score: 0, confidence: 0.9 },
+            virality_potential: { score: 0, confidence: 0.9 },
+          },
+        }),
+      }),
+    );
+    await runCycle('manual');
+    const logs = await getLogs();
+    expect(logs[0].outcome).toBe('skipped');
+  });
+
+  it('handles background/index.ts runtime messages and alarms', async () => {
+    const { alarmListeners, messageListeners, installListeners } = setupChromeEnv();
+    await saveConfig({ ...DEFAULT_CONFIG, enabled: true, dailyPost: { ...DEFAULT_CONFIG.dailyPost, enabled: true } });
+    await saveStats({
+      date: '2026-12-05',
+      todayTarget: 25,
+      repliesSent: 0,
+      mentionRepliesSent: 0,
+      followBacksSent: 0,
+      handshakesSent: 0,
+      status: 'running',
+    });
+
+    await import('../src/background/index');
+    for (const fn of installListeners) await fn();
+
+    const callMsg = (msg: unknown) =>
+      new Promise<unknown>((resolve) => {
+        messageListeners[0](msg, {}, resolve);
+      });
+
+    const state = (await callMsg({ type: 'GET_STATE' })) as { stats: { status: string } };
+    expect(state.stats.status).toBe('idle');
+
+    await callMsg({ type: 'SET_ENABLED', enabled: false });
+    await callMsg({ type: 'CONFIG_UPDATED' });
+    await callMsg({ type: 'DISCARD_QUEUED', id: 'nonexistent' });
+    await callMsg({ type: 'TEST_API_KEY', apiKey: 'k', model: 'm' });
+    await callMsg({ type: 'TEST_JEV_KEY', apiKey: 'k' });
+    await callMsg({ type: 'RUN_NOW' });
+    await callMsg({ type: 'RUN_DAILY_POST_NOW' });
+    await callMsg({ type: 'RUN_MENTIONS_NOW' });
+    await callMsg({ type: 'RUN_FOLLOW_BACK_NOW' });
+    await callMsg({ type: 'APPROVE_QUEUED', id: 'missing' });
+    for (const fn of alarmListeners) {
+      await fn({ name: ALARM_NAME });
+      await fn({ name: DAILY_POST_ALARM_NAME });
+    }
+  });
+
+  it('queues replies in approval mode and simulates in dry_run mode', async () => {
+    setupChromeEnv();
+    await saveConfig({
+      ...DEFAULT_CONFIG,
+      mode: 'approval',
+      anthropicApiKey: 'sk-ant-test',
+    });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({ content: [{ type: 'text', text: 'queued reply 🙌' }] }),
+      }),
+    );
+    await runCycle('manual');
+    let logs = await getLogs();
+    expect(logs[0].outcome).toBe('queued');
+
+    await saveConfig({
+      ...DEFAULT_CONFIG,
+      mode: 'dry_run',
+      anthropicApiKey: 'sk-ant-test',
+    });
+    await runCycle('manual');
+    logs = await getLogs();
+    expect(logs[0].outcome).toBe('dry_run');
+  });
+
+  it('skips when Haiku returns SKIP or follower count is outside range', async () => {
+    setupChromeEnv({ followerResponse: { ok: true, followers: 900000 } });
+    await saveConfig({
+      ...DEFAULT_CONFIG,
+      anthropicApiKey: 'sk-ant-test',
+    });
+    await runCycle('manual');
+    let logs = await getLogs();
+    expect(logs[0].outcome).toBe('skipped');
+
+    setupChromeEnv({ followerResponse: { ok: true, followers: 2000 } });
+    await saveConfig({
+      ...DEFAULT_CONFIG,
+      anthropicApiKey: 'sk-ant-test',
+    });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({ content: [{ type: 'text', text: 'SKIP' }] }),
+      }),
+    );
+    await runCycle('manual');
+    logs = await getLogs();
+    expect(logs[0].outcome).toBe('skipped');
+  });
+
+  it('handles empty scan, post failure, daily cap, and 4-5 days/week skip', async () => {
+    setupChromeEnv({ scanResponse: { ok: true, tweets: [] } });
+    await saveConfig({ ...DEFAULT_CONFIG, enabled: true, anthropicApiKey: 'sk-ant-test', activeHoursStart: 0, activeHoursEnd: 23 });
+    await runCycle('manual');
+
+    setupChromeEnv({ postResponse: { ok: false, reason: 'rate_limited', message: 'Rate limited' } });
+    await saveConfig({ ...DEFAULT_CONFIG, enabled: true, anthropicApiKey: 'sk-ant-test', activeHoursStart: 0, activeHoursEnd: 23 });
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => ({ content: [{ type: 'text', text: 'hi 🙌' }] }) }));
+    await runCycle('manual');
+
+    const today = new Date().toISOString().slice(0, 10);
+    await saveStats({
+      date: today,
+      todayTarget: 5,
+      repliesSent: 5,
+      mentionRepliesSent: 0,
+      followBacksSent: 0,
+      handshakesSent: 0,
+      recentDailyPostDates: ['2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04', '2026-12-05'],
+      status: 'idle',
+    });
+    await saveConfig({ ...DEFAULT_CONFIG, enabled: true, dailyPost: { ...DEFAULT_CONFIG.dailyPost, enabled: true } });
+    await runCycle('alarm');
+    const dailySkip = await runDailyPost('alarm');
+    expect(dailySkip.ok).toBe(true);
+  });
+
+  it('covers alarm mention/follow-back rolls, missing key, and empty mentions/follow-back', async () => {
+    setupChromeEnv();
+    await saveConfig({ ...DEFAULT_CONFIG, enabled: true, anthropicApiKey: '' });
+    await runCycle('manual');
+
+    setupChromeEnv({ scanResponse: { ok: true, tweets: [] }, followBackResponse: { ok: true, followedHandles: [] } });
+    await saveConfig({
+      ...DEFAULT_CONFIG,
+      enabled: true,
+      anthropicApiKey: 'sk-ant-test',
+      activeHoursStart: 0,
+      activeHoursEnd: 23,
+      engagement: { replyToMentionsEnabled: true, maxMentionRepliesPerDay: 20, followBackEnabled: true, maxFollowBacksPerDay: 12 },
+    });
+    const mRes = await runMentionsCycle();
+    expect(mRes.ok).toBe(true);
+    const fRes = await runFollowBackCycle();
+    expect(fRes.ok).toBe(true);
+
+    vi.spyOn(Math, 'random').mockReturnValue(0.1);
+    await runCycle('alarm');
+    vi.spyOn(Math, 'random').mockReturnValue(0.3);
+    await runCycle('alarm');
+  });
+
+  it('covers outside-active-hours, empty daily template, and error/cap branches', async () => {
+    const h = new Date().getHours();
+    setupChromeEnv({
+      scanResponse: { ok: false, reason: 'challenge', message: 'CAPTCHA' },
+      publishResponse: { ok: false, reason: 'error', message: 'Composer error' },
+      followBackResponse: { ok: false, reason: 'rate_limited', message: 'Follow limit' },
+      postResponse: { ok: false, reason: 'error', message: 'Send failed' },
+    });
+    await saveConfig({
+      ...DEFAULT_CONFIG,
+      enabled: true,
+      anthropicApiKey: 'sk-ant-test',
+      activeHoursStart: (h + 2) % 24,
+      activeHoursEnd: (h + 4) % 24,
+      dailyPost: { ...DEFAULT_CONFIG.dailyPost, template: '' },
+    });
+    await runCycle('alarm');
+    expect((await runDailyPost('manual')).ok).toBe(false);
+
+    await saveConfig({
+      ...DEFAULT_CONFIG,
+      enabled: true,
+      anthropicApiKey: 'sk-ant-test',
+      dailyPost: { ...DEFAULT_CONFIG.dailyPost, template: 'Hello builders 🚀', varyWithClaude: false },
+    });
+    expect((await runDailyPost('manual')).ok).toBe(false);
+    expect((await runMentionsCycle()).ok).toBe(false);
+    expect((await runFollowBackCycle()).ok).toBe(false);
+    expect((await approveQueuedReply('does-not-exist')).ok).toBe(false);
+
+    await addToQueue({
+      id: 'q-fail',
+      createdAt: Date.now(),
+      tweetId: 't-fail',
+      tweetUrl: 'https://x.com/u/status/t-fail',
+      authorHandle: 'u',
+      tweetText: 'hi',
+      replyText: 'yo',
+      niche: '#buildinpublic',
+    });
+    expect((await approveQueuedReply('q-fail')).ok).toBe(false);
+
+    // Hit daily mention & follow-back caps + reuseBackgroundTab=false
+    await saveStats({
+      date: new Date().toISOString().slice(0, 10),
+      todayTarget: 20,
+      repliesSent: 0,
+      mentionRepliesSent: 20,
+      followBacksSent: 12,
+      handshakesSent: 0,
+      status: 'idle',
+    });
+    expect((await runMentionsCycle()).ok).toBe(true);
+    expect((await runFollowBackCycle()).ok).toBe(true);
+
+    (chrome.tabs.query as unknown) = async () => [];
+    await saveConfig({ ...DEFAULT_CONFIG, reuseBackgroundTab: false, anthropicApiKey: 'sk-ant-test' });
+    await runCycle('manual');
+  });
+
+  it('runs handshake track, enforces inter-track spacing, and triggers escape plan on rate limit', async () => {
+    const { alarms, store } = setupChromeEnv();
+    await saveConfig({
+      ...DEFAULT_CONFIG,
+      enabled: true,
+      anthropicApiKey: 'sk-ant-test',
+      activeHoursStart: 0,
+      activeHoursEnd: 23,
+      handshake: { ...DEFAULT_CONFIG.handshake, enabled: true, followOnConnect: true },
+    });
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({ content: [{ type: 'text', text: 'hey! building officekit.app from india 🚀' }] }),
+      }),
+    );
+
+    const hsRes = await runHandshakeCycle('manual');
+    expect(hsRes.ok).toBe(true);
+    expect(hsRes.message).toContain('Followed');
+
+    const statsAfter = store['xrep_stats'] as { lastHandshakeAt?: number; lastAnyActionAt?: number };
+    expect(statsAfter.lastHandshakeAt).toBeDefined();
+    expect(statsAfter.lastAnyActionAt).toBeDefined();
+
+    // Inter-track spacing defers alarm run when lastAnyActionAt is just now
+    await scheduleHandshake();
+    expect(alarms[HANDSHAKE_ALARM_NAME]).toBeDefined();
+    const deferred = await runHandshakeCycle('alarm');
+    expect(deferred.message).toContain('spacing');
+
+    // Escape plan on rate_limited clears all alarms and disables both enabled & handshake.enabled
+    const { store: rlStore } = setupChromeEnv({ postResponse: { ok: false, reason: 'rate_limited', message: 'Rate limit hit' } });
+    await saveConfig({
+      ...DEFAULT_CONFIG,
+      enabled: true,
+      anthropicApiKey: 'sk-ant-test',
+      handshake: { ...DEFAULT_CONFIG.handshake, enabled: true },
+    });
+    const rateLimited = await runHandshakeCycle('manual');
+    expect(rateLimited.ok).toBe(false);
+    expect((rlStore['xrep_config'] as { enabled: boolean; handshake: { enabled: boolean } }).enabled).toBe(false);
+    expect((rlStore['xrep_config'] as { enabled: boolean; handshake: { enabled: boolean } }).handshake.enabled).toBe(false);
+    expect((rlStore['xrep_stats'] as { cooldownUntil?: number }).cooldownUntil).toBeGreaterThan(Date.now());
+  });
+
+  it('syncs follower snapshot and computes new followers & unfollowers with partial-scan guard', async () => {
+    const { store } = setupChromeEnv({
+      followerScanResponse: { ok: true, handles: ['alice', 'bob'], complete: true },
+    });
+    await saveConfig({
+      ...DEFAULT_CONFIG,
+      xHandle: '@sedhu_dev',
+      engagement: { ...DEFAULT_CONFIG.engagement, followerSyncEnabled: true },
+    });
+
+    const baseRes = await runFollowerSyncCycle('manual');
+    expect(baseRes.ok).toBe(true);
+    expect(baseRes.message).toContain('Baseline saved: 2');
+
+    // Second complete sync: alice unfollowed, carol followed
+    (chrome.tabs.sendMessage as unknown) = async (_tabId: number, msg: { type: string }) => {
+      if (msg.type === 'SCAN_FOLLOWERS') {
+        return { ok: true, handles: ['bob', 'carol'], complete: true };
+      }
+      return { ok: true };
+    };
+    const diffRes = await runFollowerSyncCycle('manual');
+    expect(diffRes.ok).toBe(true);
+    expect(diffRes.message).toContain('+1 new, -1 unfollowed');
+    const tracker = store['xrep_follower_tracker'] as {
+      snapshot: string[];
+      history: Array<{ newFollowers: string[]; unfollowers: string[]; complete: boolean }>;
+    };
+    expect(tracker.history[0].newFollowers).toEqual(['carol']);
+    expect(tracker.history[0].unfollowers).toEqual(['alice']);
+
+    // Partial scan: dave added, no false unfollowers
+    (chrome.tabs.sendMessage as unknown) = async (_tabId: number, msg: { type: string }) => {
+      if (msg.type === 'SCAN_FOLLOWERS') {
+        return { ok: true, handles: ['bob', 'dave'], complete: false };
+      }
+      return { ok: true };
+    };
+    const partialRes = await runFollowerSyncCycle('manual');
+    expect(partialRes.ok).toBe(true);
+    expect(partialRes.message).toContain('+1 new, -0 unfollowed');
+    expect(partialRes.message).toContain('partial scan');
+    const afterPartial = store['xrep_follower_tracker'] as { snapshot: string[] };
+    expect(afterPartial.snapshot).toEqual(['bob', 'carol', 'dave']);
+  });
+
+  it('queues product post drafts and approves them for publishing, plus runs Reply Radar', async () => {
+    const { store } = setupChromeEnv();
+    await saveConfig({
+      ...DEFAULT_CONFIG,
+      anthropicApiKey: 'sk-ant-test',
+      productPosts: {
+        ...DEFAULT_CONFIG.productPosts!,
+        enabled: true,
+        publishMode: 'approval',
+        bridgeUrl: '',
+        productsText: 'XRep: MV3 Chrome extension for X',
+      },
+    });
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          content: [
+            {
+              type: 'text',
+              text: JSON.stringify({
+                title: 'Why passive GraphQL beats DOM',
+                postText: 'Long-form breakdown on passive GraphQL interception in Chrome MV3.',
+              }),
+            },
+          ],
+        }),
+      }),
+    );
+
+    const draftRes = await runProductPostCycle('manual', 'morning_tech', 'breakdown');
+    expect(draftRes.ok).toBe(true);
+    expect(draftRes.post?.driver).toBe('Bookmarks + Follows');
+
+    const postQueue = store['xrep_post_queue'] as Array<{ id: string }>;
+    expect(postQueue.length).toBe(1);
+
+    const pubRes = await approveQueuedPost(postQueue[0].id);
+    expect(pubRes.ok).toBe(true);
+    expect((store['xrep_post_queue'] as Array<unknown>).length).toBe(0);
+    expect((store['xrep_stats'] as { productPostsSent?: number }).productPostsSent).toBe(1);
+
+    const { runStudioAgentWithCandidates } = await import('../src/background/studio');
+    const radarRes = await runStudioAgentWithCandidates('reply_radar', async () => [
+      {
+        tweetId: 't1',
+        authorHandle: 'bigfounder',
+        authorName: 'Big Founder',
+        text: 'Shipping our new AI product today!',
+        timestampIso: new Date().toISOString(),
+        likeCount: 40,
+        replyCount: 5,
+        isPromoted: false,
+        isReply: false,
+        url: 'https://x.com/bigfounder/status/t1',
+        authorFollowers: 1500,
+      },
+    ]);
+    expect(radarRes.ok).toBe(true);
+    expect(radarRes.report?.items[0].title).toContain('@bigfounder');
+  });
+});
