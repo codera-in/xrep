@@ -1,6 +1,9 @@
 import type { TweetCandidate } from '../shared/types';
 
-const JEV_API_URL = 'https://api.typesafe.ai/v1/systemone';
+/** Jev calls go through the Mac app's bridge, which adds the Jev key from the Keychain. */
+function jevUrl(bridgeUrl: string): string {
+  return `${bridgeUrl}/jev/systemone`;
+}
 
 export type PostIntent = 'networking' | 'build_in_public' | 'tech_discussion' | 'off_topic';
 
@@ -24,7 +27,7 @@ interface JevApiResponse {
 }
 
 export async function evaluatePostWithJev(
-  apiKey: string,
+  bridgeUrl: string,
   tweet: Pick<TweetCandidate, 'authorHandle' | 'authorName' | 'text'>,
   niches: string[],
   fetchFn: typeof fetch = fetch,
@@ -32,10 +35,9 @@ export async function evaluatePostWithJev(
   const nicheText = niches.length > 0 ? niches.join(', ') : '#buildinpublic, AI, SaaS, coding';
   const state = `Author: ${tweet.authorName} (@${tweet.authorHandle})\nTarget niches: ${nicheText}\nPost:\n${tweet.text}`;
 
-  const response = await fetchFn(JEV_API_URL, {
+  const response = await fetchFn(jevUrl(bridgeUrl), {
     method: 'POST',
     headers: {
-      Authorization: `Bearer ${apiKey.trim()}`,
       'Content-Type': 'application/json',
     },
     body: JSON.stringify({
@@ -99,15 +101,14 @@ export async function evaluatePostWithJev(
 }
 
 export async function testJevApiKey(
-  apiKey: string,
+  bridgeUrl: string,
   fetchFn: typeof fetch = fetch,
 ): Promise<{ ok: boolean; message: string }> {
   try {
-    const response = await fetchFn(JEV_API_URL, {
+    const response = await fetchFn(jevUrl(bridgeUrl), {
       method: 'POST',
       signal: AbortSignal.timeout(12000),
       headers: {
-        Authorization: `Bearer ${apiKey.trim()}`,
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({

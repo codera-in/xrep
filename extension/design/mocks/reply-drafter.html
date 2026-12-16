@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reply drafter mock</title>
+<style>
+  :root { --bg:#f4f5f7; --card:#ffffff; --ink:#14161a; --muted:#6b7280; --line:#e2e4e9; --accent:#2563eb; --accent-ink:#ffffff; --soft:#eef3ff; --new:#16a34a; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) { --bg:#0f1115; --card:#181b21; --ink:#e8eaee; --muted:#9aa3b2; --line:#2a2f38; --accent:#60a5fa; --accent-ink:#0b1220; --soft:#1b2333; --new:#4ade80; }
+  }
+  :root[data-theme="dark"] { --bg:#0f1115; --card:#181b21; --ink:#e8eaee; --muted:#9aa3b2; --line:#2a2f38; --accent:#60a5fa; --accent-ink:#0b1220; --soft:#1b2333; --new:#4ade80; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:14px/1.45 -apple-system, system-ui, sans-serif; }
+  main { padding:16px; max-width:1100px; margin:0 auto; }
+  h1 { font-size:18px; margin:0 0 4px; }
+  h2 { font-size:14px; margin:18px 0 8px; }
+  .lede { color:var(--muted); margin:0 0 16px; }
+  .grid { display:grid; gap:16px; grid-template-columns:1fr; }
+  @media (min-width: 900px) { .grid { grid-template-columns:1fr 1fr; } }
+  .panel { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px; }
+  .tag { display:inline-block; font-size:11px; font-weight:600; text-transform:uppercase; letter-spacing:.04em; padding:3px 8px; border-radius:999px; background:var(--soft); color:var(--muted); margin-bottom:10px; }
+  .tag.new { background:var(--new); color:#fff; }
+  .post { border:1px solid var(--line); border-radius:10px; padding:12px; margin-bottom:12px; }
+  .post .who { font-weight:600; }
+  .post .handle { color:var(--muted); font-weight:400; }
+  /* reply dialog */
+  .dialog { border:1px solid var(--line); border-radius:12px; padding:12px; background:var(--bg); position:relative; }
+  .box { border:1px solid var(--line); border-radius:10px; padding:10px; min-height:64px; color:var(--muted); background:var(--card); white-space:pre-wrap; position:relative; }
+  .box.filled { color:var(--ink); }
+  /* the draft mark: small XRep square at the top-right of the reply box */
+  .mark { position:absolute; top:-10px; right:-10px; width:26px; height:26px; border-radius:7px; background:linear-gradient(#3b82f6,#1d4ed8); color:#fff; font:700 13px/26px -apple-system, system-ui, sans-serif; text-align:center; box-shadow:0 2px 6px rgba(0,0,0,.25); }
+  .mark.pulse { outline:3px solid var(--new); outline-offset:2px; }
+  /* overlay card shown when the reply box opens */
+  .overlay { margin-top:10px; border:1px solid var(--accent); border-radius:12px; padding:12px; background:var(--card); box-shadow:0 6px 18px rgba(0,0,0,.12); }
+  .overlay .title { font-weight:600; display:flex; align-items:center; gap:8px; }
+  .overlay .title .dot { width:10px; height:10px; border-radius:3px; background:#2563eb; display:inline-block; }
+  .toggle { display:flex; align-items:center; gap:8px; font-size:13px; margin-top:10px; }
+  .switch { width:32px; height:18px; border-radius:999px; background:var(--new); position:relative; display:inline-block; }
+  .switch::after { content:""; position:absolute; right:2px; top:2px; width:14px; height:14px; border-radius:50%; background:#fff; }
+  .switch.off { background:var(--line); }
+  .switch.off::after { right:auto; left:2px; }
+  .actions { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; align-items:center; }
+  button { font:inherit; font-size:13px; padding:7px 12px; border-radius:8px; border:1px solid var(--line); background:var(--card); color:var(--ink); }
+  button.primary { background:var(--accent); color:var(--accent-ink); border-color:transparent; }
+  button.new { border-color:var(--new); color:var(--new); }
+  button:disabled { opacity:.45; }
+  .ann { margin-top:8px; font-size:12px; color:var(--muted); }
+  .ann strong { color:var(--ink); }
+  .chips { display:flex; flex-wrap:wrap; gap:6px; margin:8px 0 0; }
+  .chip { padding:6px 10px; border-radius:999px; border:1px solid var(--line); font-size:13px; background:var(--card); }
+  .chip.on { border-color:var(--accent); background:var(--soft); color:var(--ink); font-weight:600; }
+  .q { font-size:13px; font-weight:600; margin:10px 0 0; }
+  .ctx { font-size:12px; background:var(--soft); border-radius:8px; padding:6px 10px; margin-top:10px; color:var(--ink); }
+  @media (max-width: 380px) { main { padding:12px; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Reply drafter: before and after</h1>
+  <p class="lede">When you open a reply box on X or LinkedIn, a small <b>XRep mark</b> appears on it. Its overlay offers <b>Draft</b> and an <b>auto-draft</b> switch. With auto-draft on, the reply is typed into the box as soon as you open it. You always click Reply or Comment yourself.</p>
+
+  <h2>1 · X: you open a reply on a post (box empty)</h2>
+  <div class="grid">
+
+    <!-- BEFORE -->
+    <section class="panel" aria-label="Before, X empty">
+      <span class="tag">Before · X</span>
+      <div class="post">
+        <div><span class="who">Priya Nair</span> <span class="handle">@priya_builds</span></div>
+        <div>Shipped our billing rewrite today. Three weeks of work, two rollbacks, one good night's sleep.</div>
+      </div>
+      <div class="dialog">
+        <div class="box" aria-label="reply box">Post your reply</div>
+        <div class="actions"><button class="primary" disabled>Reply</button></div>
+      </div>
+      <p class="ann">Nothing from XRep. You write every word yourself.</p>
+    </section>
+
+    <!-- AFTER -->
+    <section class="panel" aria-label="After, X empty">
+      <span class="tag new">After · X</span>
+      <div class="post">
+        <div><span class="who">Priya Nair</span> <span class="handle">@priya_builds</span></div>
+        <div>Shipped our billing rewrite today. Three weeks of work, two rollbacks, one good night's sleep.</div>
+      </div>
+      <div class="dialog">
+        <span class="mark pulse" aria-label="XRep draft mark">X</span>
+        <div class="box filled" aria-label="reply box">Congrats on shipping. The rollbacks are the part most teams hide, so this is worth reading closely.</div>
+        <div class="actions"><button class="primary">Reply</button></div>
+        <div class="overlay" aria-label="XRep overlay">
+          <div class="title"><span class="dot"></span> XRep · Draft reply</div>
+          <div class="actions">
+            <button class="new" aria-label="Draft now">Draft now</button>
+            <button class="new" aria-label="Rewrite">Rewrite</button>
+          </div>
+          <div class="toggle"><span class="switch" aria-label="Auto-draft on"></span> Auto-draft when I open a reply</div>
+          <p class="ann">Posting as <strong>@yourhandle</strong> (only profile).</p>
+        </div>
+      </div>
+      <p class="ann">The mark sits on the box. Auto-draft is on, so the reply was typed in on open. Nothing was clicked for you.</p>
+    </section>
+
+  </div>
+
+  <h2>2 · X: the reply box already has your text</h2>
+  <div class="grid">
+
+    <!-- BEFORE -->
+    <section class="panel" aria-label="Before, X with text">
+      <span class="tag">Before · X</span>
+      <div class="post">
+        <div><span class="who">Priya Nair</span> <span class="handle">@priya_builds</span></div>
+        <div>Shipped our billing rewrite today. Three weeks of work, two rollbacks, one good night's sleep.</div>
+      </div>
+      <div class="dialog">
+        <div class="box filled" aria-label="reply box">nice work, billing rewrites are rough</div>
+        <div class="actions"><button class="primary">Reply</button></div>
+      </div>
+    </section>
+
+    <!-- AFTER -->
+    <section class="panel" aria-label="After, X with text">
+      <span class="tag new">After · X</span>
+      <div class="post">
+        <div><span class="who">Priya Nair</span> <span class="handle">@priya_builds</span></div>
+        <div>Shipped our billing rewrite today. Three weeks of work, two rollbacks, one good night's sleep.</div>
+      </div>
+      <div class="dialog">
+        <span class="mark" aria-label="XRep draft mark">X</span>
+        <div class="box filled" aria-label="reply box">Nice work. Billing rewrites are rough, and getting one out the door takes real patience.</div>
+        <div class="actions"><button class="primary">Reply</button></div>
+        <div class="overlay" aria-label="XRep overlay">
+          <div class="title"><span class="dot"></span> XRep · Rewrite reply</div>
+          <div class="ctx">Used your text as context: "nice work, billing rewrites are rough"</div>
+          <div class="actions">
+            <button class="new" aria-label="Rewrite">Rewrite</button>
+          </div>
+          <div class="toggle"><span class="switch" aria-label="Auto-draft on"></span> Auto-draft when I open a reply</div>
+        </div>
+      </div>
+      <p class="ann">Your reply is the context. The meaning and who it answers stay the same. Only wording changes.</p>
+    </section>
+
+  </div>
+
+  <h2>3 · LinkedIn: you open a comment box, choose the profile first</h2>
+  <div class="grid">
+
+    <!-- BEFORE -->
+    <section class="panel" aria-label="Before, LinkedIn">
+      <span class="tag">Before · LinkedIn</span>
+      <div class="post">
+        <div><span class="who">Marco Ruiz</span> · Head of Sales, Acme</div>
+        <div>Our pipeline grew 40% after we stopped chasing every lead. Fewer calls, better fit.</div>
+      </div>
+      <div class="dialog">
+        <div class="box" aria-label="comment box">Add a comment…</div>
+        <div class="actions"><button class="primary" disabled>Comment</button></div>
+      </div>
+      <p class="ann">Always posts as your personal profile. No choice.</p>
+    </section>
+
+    <!-- AFTER: asks profile first -->
+    <section class="panel" aria-label="After, LinkedIn asks profile">
+      <span class="tag new">After · LinkedIn</span>
+      <div class="post">
+        <div><span class="who">Marco Ruiz</span> · Head of Sales, Acme</div>
+        <div>Our pipeline grew 40% after we stopped chasing every lead. Fewer calls, better fit.</div>
+      </div>
+      <div class="dialog">
+        <span class="mark pulse" aria-label="XRep draft mark">X</span>
+        <div class="box" aria-label="comment box">Add a comment…</div>
+        <div class="overlay" aria-label="XRep overlay">
+          <div class="title"><span class="dot"></span> XRep · Comment as</div>
+          <div class="chips" role="radiogroup" aria-label="Comment as">
+            <span class="chip on" role="radio" aria-checked="true">Me (personal)</span>
+            <span class="chip" role="radio" aria-checked="false">Company page</span>
+          </div>
+          <div class="actions"><button class="new" disabled aria-label="Draft after choosing">Draft</button></div>
+          <div class="toggle"><span class="switch" aria-label="Auto-draft on"></span> Auto-draft after I choose</div>
+        </div>
+      </div>
+      <p class="ann">The profile question comes first. Draft waits until you choose, then types the comment.</p>
+    </section>
+
+  </div>
+
+  <div class="panel" style="margin-top:16px">
+    <p class="q">Decisions for approval</p>
+    <p class="ann" style="margin:6px 0 0">
+      1. The XRep mark and overlay appear only when a reply or comment box opens. Nothing else on the page changes.<br>
+      2. Auto-draft is on by default and can be switched off in the overlay. With it on, the reply is typed when the box opens.<br>
+      3. The extension never clicks Reply or Comment. You always send.<br>
+      4. If the box already has text, that text is the context for the draft. The draft keeps its point and who it answers.<br>
+      5. Before typing, the extension asks the Mac app whether the account is in cooldown or over its daily cap. If it is, nothing is typed and the overlay says why.<br>
+      6. Drafting uses the extension's own Claude key. X has one profile, so no chooser. LinkedIn asks which profile first.<br>
+      7. This lifts the Safe Copilot rule for this feature only.
+    </p>
+  </div>
+</main>
+</body>
+</html>

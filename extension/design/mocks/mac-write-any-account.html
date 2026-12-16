@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Write for any account mock</title>
+<style>
+  :root { --bg:#f6f8fa; --panel:#fff; --line:#d0d7de; --text:#1f2328; --muted:#656d76; --blue:#2563eb; --field:#f6f8fa; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --bg:#0d1117; --panel:#161b22; --line:#30363d; --text:#e6edf3; --muted:#8b949e; --blue:#3b82f6; --field:#0d1117; } }
+  :root[data-theme="dark"] { --bg:#0d1117; --panel:#161b22; --line:#30363d; --text:#e6edf3; --muted:#8b949e; --blue:#3b82f6; --field:#0d1117; }
+  body { margin:0; background:var(--bg); color:var(--text); font:14px/1.45 -apple-system, system-ui, sans-serif; }
+  .wrap { max-width:980px; margin:0 auto; padding:16px; display:grid; gap:22px; }
+  h1 { font-size:18px; margin:0; } h3 { font-size:13px; margin:0 0 6px; color:var(--muted); font-weight:600; }
+  .muted { color:var(--muted); font-size:12px; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:12px; display:grid; gap:10px; }
+  .compare { display:grid; gap:14px; grid-template-columns:1fr; }
+  @media (min-width:820px) { .compare { grid-template-columns:1fr 1fr; } }
+  .box { font-weight:600; font-size:13px; }
+  .editor { border:1px solid var(--line); background:var(--field); border-radius:6px; height:56px; }
+  .btns { display:flex; gap:6px; flex-wrap:wrap; }
+  .btn { border:1px solid var(--line); background:transparent; color:var(--text); border-radius:6px; padding:3px 10px; font:inherit; font-size:12px; }
+  .btn.primary { background:var(--blue); border-color:var(--blue); color:#fff; }
+  .accts { display:flex; gap:10px; flex-wrap:wrap; align-items:center; font-size:12px; }
+  .accts label { display:flex; gap:4px; align-items:center; }
+  .new { outline:2px dashed var(--blue); outline-offset:3px; border-radius:6px; }
+  a { color:var(--blue); text-decoration:none; font-size:12px; }
+  ul { margin:4px 0 0; padding-left:18px; font-size:13px; } li { margin:3px 0; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div>
+    <h1>Write drafts for any account</h1>
+    <div class="muted">XRep Studio · Write. Dashed outline = new or changed.</div>
+  </div>
+  <div class="compare">
+    <div><h3>Before</h3><div class="card">
+      <div class="box">Write: drafts for X</div>
+      <div class="editor"></div>
+      <div class="btns"><button class="btn">Format: Breakdown / Thread</button><button class="btn primary">Generate 10 Hooks</button><button class="btn">Draft Selected Accounts</button></div>
+      <div class="accts"><span class="muted">Target Accounts:</span><label><input type="checkbox" checked> X · Personal</label></div>
+    </div></div>
+    <div><h3>After</h3><div class="card">
+      <div class="box new">Write: drafts for any account</div>
+      <div class="editor"></div>
+      <div class="btns"><button class="btn">Format: Breakdown / Thread</button><button class="btn primary">Generate 10 Hooks</button><button class="btn">Draft Selected Accounts</button></div>
+      <div class="accts new"><span class="muted">Target Accounts:</span>
+        <label><input type="checkbox" checked> X · Personal</label>
+        <label><input type="checkbox"> X · EasyDP</label>
+        <label><input type="checkbox"> LinkedIn · Personal</label>
+        <label><input type="checkbox" checked> LinkedIn · EasyDP</label>
+        <a href="#">+ Add account</a>
+      </div>
+    </div></div>
+  </div>
+  <div class="card">
+    <h3>How it behaves</h3>
+    <ul>
+      <li>Every account in Settings → Accounts is listed: X and LinkedIn, personal and company pages. Tick any mix.</li>
+      <li><b>+ Add account</b> opens Settings → Accounts, where you add EasyDP (X handle or LinkedIn company page URL) and its bio. It then shows up here.</li>
+      <li>Each draft is written for that account's own bio and voice and lands in Review &amp; Send under its name.</li>
+      <li>Sending follows the account: X through the X Zernio key, LinkedIn personal through the LinkedIn key, company pages Copy &amp; Open until connected in Zernio.</li>
+      <li>By default only X · Personal is ticked, as today.</li>
+    </ul>
+  </div>
+</div>
+</body>
+</html>

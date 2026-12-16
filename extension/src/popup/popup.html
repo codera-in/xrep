@@ -134,6 +134,12 @@
       color: #fff;
     }
     button:disabled { opacity: 0.55; cursor: not-allowed; }
+    .right { display: flex; align-items: center; gap: 7px; }
+    button.run { padding: 2px 8px; font-size: 11px; border-radius: 6px; }
+    button.run.busy { color: var(--green); border-color: var(--green); opacity: 1; }
+    .run-result { font-size: 11px; color: var(--green); margin-top: 3px; }
+    .run-result:empty { display: none; }
+    .run-result.failed { color: var(--amber); }
     .card {
       background: var(--card);
       border: 1px solid var(--border);
@@ -161,6 +167,7 @@
     <div class="brand">
       <span>XRep</span>
       <span id="modeBadge" class="badge">Auto</span>
+      <span id="buildVersion" style="font-size: 10px; opacity: 0.55; font-weight: 400;"></span>
     </div>
     <label class="toggle">
       <input type="checkbox" id="enabledToggle" />
@@ -175,7 +182,7 @@
     <div class="track-card">
       <div class="row">
         <span class="title">Auto-Replies</span>
-        <span id="quotaText" class="quota">0 / 0</span>
+        <span class="right"><span id="quotaText" class="quota">0 / 0</span><button class="run" data-run-track="replies" data-label="Run now">Run now</button></span>
       </div>
       <div class="progress-wrap">
         <div id="progressBar" class="progress-bar"></div>
@@ -184,13 +191,14 @@
         <span id="lastRunText">Last: —</span>
         <span id="nextRunText">Next: —</span>
       </div>
+      <div id="runResult-replies" class="run-result"></div>
     </div>
 
     <!-- Track 2: Handshake -->
     <div class="track-card">
       <div class="row">
         <span class="title">Handshake (Connect)</span>
-        <span id="handshakeCountText" class="quota">0 / 15</span>
+        <span class="right"><span id="handshakeCountText" class="quota">0 / 15</span><button class="run" data-run-track="handshake" data-label="Run now">Run now</button></span>
       </div>
       <div class="progress-wrap">
         <div id="handshakeBar" class="progress-bar" style="background: var(--green);"></div>
@@ -199,18 +207,20 @@
         <span id="lastHandshakeText">Last: —</span>
         <span id="nextHandshakeText">Off</span>
       </div>
+      <div id="runResult-handshake" class="run-result"></div>
     </div>
 
     <!-- Track 3: Daily Check-In -->
     <div class="track-card">
       <div class="row" style="margin-bottom: 3px;">
         <span class="title">Daily Check-In</span>
-        <span id="checkInCadenceText" class="muted">4–5d / wk</span>
+        <span class="right"><span id="checkInCadenceText" class="muted">4–5d / wk</span><button class="run" data-run-track="checkin" data-label="Run now">Run now</button></span>
       </div>
       <div class="row muted">
         <span id="lastCheckInText">Last: —</span>
         <span id="nextCheckInText">Off</span>
       </div>
+      <div id="runResult-checkin" class="run-result"></div>
     </div>
 
     <!-- Track 4 & 5: Mentions & Follow-Back -->
@@ -218,30 +228,20 @@
       <div class="track-card">
         <div class="row" style="margin-bottom: 3px;">
           <span class="title">Mentions</span>
-          <span id="mentionsCountText" class="quota">0/20</span>
+          <span class="right"><span id="mentionsCountText" class="quota">0/20</span><button class="run" data-run-track="mentions" data-label="Run">Run</button></span>
         </div>
         <div id="lastMentionText" class="muted">Last: —</div>
         <div id="mentionsStatusText" class="muted">Next: Off</div>
+        <div id="runResult-mentions" class="run-result"></div>
       </div>
       <div class="track-card">
         <div class="row" style="margin-bottom: 3px;">
           <span class="title">Follow-Back</span>
-          <span id="followBackCountText" class="quota">0/12</span>
+          <span class="right"><span id="followBackCountText" class="quota">0/12</span><button class="run" data-run-track="followBack" data-label="Run">Run</button></span>
         </div>
         <div id="lastFollowBackText" class="muted">Last: —</div>
         <div id="followBackStatusText" class="muted">Next: Off</div>
-      </div>
-    </div>
-
-    <!-- Track 6: Product Posts (2x/day) -->
-    <div class="track-card">
-      <div class="row" style="margin-bottom: 3px;">
-        <span class="title">Product Posts</span>
-        <span id="productPostsCountText" class="quota">0 / 2</span>
-      </div>
-      <div class="row muted">
-        <span id="lastProductPostText">Last: —</span>
-        <span id="nextProductPostText">Off</span>
+        <div id="runResult-followBack" class="run-result"></div>
       </div>
     </div>
   </div>
@@ -267,8 +267,7 @@
     </div>
   </div>
 
-  <div class="actions">
-    <button id="runNowBtn" class="primary">Run 1 Now</button>
+  <div class="actions" style="grid-template-columns: 1fr;">
     <button id="openOptionsBtn">Settings &amp; Queue <span id="queueCount"></span></button>
   </div>
 

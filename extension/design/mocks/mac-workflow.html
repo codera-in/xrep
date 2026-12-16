@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>XRep workflow mock</title>
+<style>
+  :root { --bg:#f6f8fa; --panel:#fff; --line:#d0d7de; --text:#1f2328; --muted:#656d76; --blue:#2563eb; --green:#1a7f37; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --bg:#0d1117; --panel:#161b22; --line:#30363d; --text:#e6edf3; --muted:#8b949e; --blue:#3b82f6; --green:#3fb950; } }
+  :root[data-theme="dark"] { --bg:#0d1117; --panel:#161b22; --line:#30363d; --text:#e6edf3; --muted:#8b949e; --blue:#3b82f6; --green:#3fb950; }
+  body { margin:0; background:var(--bg); color:var(--text); font:14px/1.45 -apple-system, system-ui, sans-serif; }
+  .wrap { max-width:720px; margin:0 auto; padding:16px; display:grid; gap:12px; }
+  h2 { margin:0; font-size:16px; }
+  .muted { color:var(--muted); font-size:12px; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:14px; display:flex; gap:12px; align-items:center; justify-content:space-between; }
+  .num { width:28px; height:28px; border-radius:50%; border:1px solid var(--line); display:flex; align-items:center; justify-content:center; flex:none; }
+  .txt { flex:1; }
+  .btn { border:1px solid var(--line); background:transparent; color:var(--text); border-radius:8px; padding:8px 14px; font:inherit; white-space:nowrap; }
+  .btn.primary { background:var(--blue); border-color:var(--blue); color:#fff; }
+  .status { font-size:12px; color:var(--muted); margin-top:4px; }
+  .ok { color:var(--green); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div style="display:flex;justify-content:space-between;align-items:center">
+    <h2>Workflow</h2>
+    <span class="muted">Dry Run · Automation on</span>
+  </div>
+
+  <div class="card">
+    <div class="num">1</div>
+    <div class="txt"><strong>Find posts to reply to</strong>
+      <div class="status">Last run: no eligible posts (saw 25, 0 eligible)</div></div>
+    <button class="btn primary">Run now</button>
+  </div>
+
+  <div class="card">
+    <div class="num">2</div>
+    <div class="txt"><strong>Write drafts</strong>
+      <div class="status">Type an idea, or leave it empty to draft from recent work.</div></div>
+    <button class="btn">Make 3 drafts</button>
+  </div>
+
+  <div class="card">
+    <div class="num">3</div>
+    <div class="txt"><strong>Review and send</strong>
+      <div class="status">3 drafts waiting</div></div>
+    <button class="btn">Open review</button>
+  </div>
+
+  <div class="card">
+    <div class="num">4</div>
+    <div class="txt"><strong>Check what happened</strong>
+      <div class="status ok">Logs and dashboard</div></div>
+    <button class="btn">Open logs</button>
+  </div>
+
+  <p class="muted">The six agent cards are removed. Each step has one button that runs a real action.</p>
+</div>
+</body>
+</html>

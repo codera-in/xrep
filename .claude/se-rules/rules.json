@@ -1,0 +1,194 @@
+{
+  "$schema": "se-harness/rules.schema",
+  "version": "0.10.0",
+  "mode": "lite",
+  "repo": {
+    "type": "frontend",
+    "personas": [
+      "architect",
+      "frontend",
+      "qa",
+      "reviewer",
+      "pm",
+      "ux"
+    ]
+  },
+  "stack": {
+    "backend": "none",
+    "frontend": "chrome-extension",
+    "language": "typescript",
+    "hosting": "local"
+  },
+  "tenant": {
+    "column": "tenant_id",
+    "predicateTokens": [
+      "tenant_id",
+      "tenantId",
+      "current_tenant",
+      "app.current_tenant"
+    ],
+    "source": "auth-context",
+    "rejectedInputFields": [
+      "tenant_id",
+      "tenantId"
+    ],
+    "globalTables": [],
+    "repositoryDirs": [
+      "repositories",
+      "repository",
+      "repos"
+    ],
+    "rlsEnabled": true
+  },
+  "testing": {
+    "tdd": true,
+    "coverage": {
+      "backend": 100,
+      "frontendLogicTarget": 80
+    },
+    "overrideRequiresUserApproval": true,
+    "focusedCoverage": "./scripts/with-env.sh pnpm --filter @se/app exec vitest run --project unit --coverage.enabled {includes} --coverage.reporter=text --coverage.thresholds.100",
+    "positionalSpyAssertions": "warn"
+  },
+  "dto": {
+    "validator": "zod",
+    "validatorCallTokens": [
+      ".parse(",
+      ".safeParse(",
+      "validate(",
+      "@Body(",
+      "zodValidator("
+    ],
+    "bodyAccessTokens": [
+      "req.body",
+      "request.body",
+      "ctx.request.body"
+    ]
+  },
+  "rest": {
+    "collectionsArePlural": true,
+    "forbidVerbsInUrls": true,
+    "forbidSideEffectsInGet": true,
+    "routeDirs": [
+      "routes",
+      "controllers"
+    ]
+  },
+  "infra": {
+    "iac": "cdk",
+    "dirs": [
+      "infra"
+    ],
+    "envFile": "infra.env"
+  },
+  "review": {
+    "dir": "review",
+    "maxRounds": 2,
+    "requiredSignoffs": [
+      "qa",
+      "architect",
+      "dba"
+    ],
+    "devopsPaths": [
+      "infra/**",
+      ".github/workflows/**",
+      "Dockerfile*",
+      "*.tf",
+      "cdk*"
+    ],
+    "uiPaths": [
+      "**/*.tsx",
+      "**/*.jsx",
+      "**/*.vue",
+      "**/*.svelte",
+      "**/*.astro",
+      "**/*.html",
+      "**/*.css",
+      "**/*.scss"
+    ],
+    "ux": {
+      "designDocs": ["DESIGN_SYSTEM.md", "DESIGN.md"],
+      "mockDir": "design/mocks"
+    },
+    "blockingSeverities": [
+      "BLOCKER",
+      "MAJOR"
+    ],
+    "pitfallsFile": "docs/PITFALLS.md",
+    "versionHistoryFile": "docs/VERSION-HISTORY.md",
+    "versionedDocs": [
+      ".claude/se-rules/**",
+      "docs/**/*.md",
+      "API-CONTRACT.md"
+    ],
+    "preflight": {
+      "openapiFile": "openapi.json",
+      "typedResponses": "warn",
+      "contractFile": "docs/API-CONTRACT.md",
+      "stalePhrases": [
+        "TODO",
+        "FIXME",
+        "XXX",
+        "console.log("
+      ],
+      "forbidden": [
+        ".only(",
+        "debugger"
+      ],
+      "sourceDirs": [
+        "app/src",
+        "src",
+        "packages/*/src"
+      ],
+      "testDirs": [
+        "app/test",
+        "test",
+        "tests",
+        "__tests__"
+      ]
+    },
+    "verify": {
+      "model": "sonnet",
+      "deltaRounds": true
+    },
+    "nitPolicy": {
+      "fixWithoutRereviewAfterRound": 1
+    },
+    "flakePolicy": {
+      "fixInSession": true,
+      "maxRerunsBeforeFix": 1
+    },
+    "domainPaths": {
+      "dba": [
+        "**/entities/**",
+        "**/*repository*",
+        "**/migrations/**",
+        "**/schema*"
+      ],
+      "qa": [
+        "**/test/**",
+        "**/*.spec.*",
+        "**/*.test.*"
+      ]
+    },
+    "diffExclude": [
+      "openapi.json",
+      "postman_collection.json",
+      "pnpm-lock.yaml"
+    ],
+    "simplify": true
+  },
+  "destructive": {
+    "extraDenyPatterns": [],
+    "safeRmTargets": [
+      "node_modules",
+      "dist",
+      ".next",
+      "build",
+      "coverage",
+      ".cache",
+      ".turbo"
+    ]
+  },
+  "globalOkMarker": "se-rules:global-ok"
+}

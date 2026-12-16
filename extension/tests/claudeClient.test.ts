@@ -23,7 +23,36 @@ describe('claudeClient', () => {
     expect(prompt).toContain('SKIP');
   });
 
-  it('sends proper Anthropic headers and strips surrounding quotes', async () => {
+  it('limits replies to what the owner has done and skips topics outside it', () => {
+    const prompt = buildSystemPrompt({ personaPrompt: 'p', userBio: 'Builds Mac apps.', niches: [] });
+    expect(prompt).toContain('the ONLY experience a reply may draw on):\nBuilds Mac apps.');
+    expect(prompt).toContain('Never claim or imply first-hand experience');
+    // A reply once invented "easydp customers ping me on twitter and i fix things same day".
+    expect(prompt).toContain('no customers, users, support stories, numbers');
+    expect(prompt).toMatch(/outside the user's experience[^\n]*SKIP/);
+    expect(prompt).not.toContain('use ONLY when relevant');
+
+    expect(prompt).toMatch(/connection request[^\n]*Name the products listed in the user's experience/);
+
+    const noBio = buildSystemPrompt({ personaPrompt: 'p', userBio: '', niches: [] });
+    expect(noBio).toContain('claim no experience at all');
+  });
+
+  it('keeps mention replies to real experience too', async () => {
+    const mockFetch = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ content: [{ type: 'text', text: 'thanks!' }] }),
+    });
+    await generateMentionReply(
+      { ...DEFAULT_CONFIG, anthropicKeySaved: true },
+      { authorHandle: 'a', authorName: 'A', text: 'hi' },
+      mockFetch as unknown as typeof fetch,
+    );
+    const body = JSON.parse(mockFetch.mock.calls[0][1].body as string) as { system: string };
+    expect(body.system).toContain('Never claim or imply first-hand experience');
+  });
+
+  it('sends the request to the Mac app bridge and strips surrounding quotes', async () => {
     const mockFetch = vi.fn().mockResolvedValue({
       ok: true,
       json: async () => ({
@@ -33,7 +62,7 @@ describe('claudeClient', () => {
 
     const reply = await generateReply(
       {
-        anthropicApiKey: 'sk-ant-test',
+        anthropicKeySaved: true,
         claudeModel: 'claude-3-5-haiku-latest',
         personaPrompt: 'Be authentic.',
         userBio: 'Building XRep.',
@@ -50,9 +79,10 @@ describe('claudeClient', () => {
     expect(reply).toBe('congrats on shipping v1! what stack did you use?');
     expect(mockFetch).toHaveBeenCalledTimes(1);
     const [url, init] = mockFetch.mock.calls[0];
-    expect(url).toBe('https://api.anthropic.com/v1/messages');
-    expect(init.headers['x-api-key']).toBe('sk-ant-test');
-    expect(init.headers['anthropic-dangerous-direct-browser-access']).toBe('true');
+    // The request goes to the Mac app's bridge, which adds the key. The extension sends no key.
+    expect(url).toBe('http://127.0.0.1:4789/claude/messages');
+    expect(init.headers['x-api-key']).toBeUndefined();
+    expect(init.headers['anthropic-dangerous-direct-browser-access']).toBeUndefined();
   });
 
   it('returns null when Claude returns SKIP for off-topic posts', async () => {
@@ -65,7 +95,7 @@ describe('claudeClient', () => {
 
     const reply = await generateReply(
       {
-        anthropicApiKey: 'sk-ant-test',
+        anthropicKeySaved: true,
         claudeModel: 'claude-haiku-4-5',
         personaPrompt: 'Be authentic.',
         userBio: '',
@@ -90,7 +120,7 @@ describe('claudeClient', () => {
       text: async () => 'Invalid API key',
     });
 
-    const res = await testApiKey('bad-key', 'claude-3-5-haiku-latest', mockFetch as unknown as typeof fetch);
+    const res = await testApiKey({}, 'claude-3-5-haiku-latest', mockFetch as unknown as typeof fetch);
     expect(res.ok).toBe(false);
     expect(res.message).toContain('401');
   });
@@ -105,7 +135,7 @@ describe('claudeClient', () => {
 
     const reply = await generateReply(
       {
-        anthropicApiKey: 'sk-ant-test',
+        anthropicKeySaved: true,
         claudeModel: 'claude-haiku-4-5',
         personaPrompt: 'Be casual.',
         userBio: '',
@@ -130,7 +160,7 @@ describe('claudeClient', () => {
       }),
     });
     const varied = await generateDailyPostVariation(
-      { anthropicApiKey: 'sk-ant-test', claudeModel: 'claude-haiku-4-5' },
+      { anthropicKeySaved: true, claudeModel: 'claude-haiku-4-5' },
       "If you're in tech— let's connect 🚀",
       okFetch as unknown as typeof fetch,
     );
@@ -138,7 +168,7 @@ describe('claudeClient', () => {
 
     const failFetch = vi.fn().mockResolvedValue({ ok: false, status: 500 });
     const fallback = await generateDailyPostVariation(
-      { anthropicApiKey: 'sk-ant-test', claudeModel: 'claude-haiku-4-5' },
+      { anthropicKeySaved: true, claudeModel: 'claude-haiku-4-5' },
       "If you're in tech— let's connect 🚀",
       failFetch as unknown as typeof fetch,
     );
@@ -155,7 +185,7 @@ describe('claudeClient', () => {
 
     const reply = await generateMentionReply(
       {
-        anthropicApiKey: 'sk-ant-test',
+        anthropicKeySaved: true,
         claudeModel: 'claude-haiku-4-5',
         userBio: 'Building officekit.app from India.',
       },
@@ -164,6 +194,28 @@ describe('claudeClient', () => {
     );
 
     expect(reply).toBe('appreciate it! happy to connect 🙌');
+  });
+
+  it('skips hostile or "you are a bot" comments instead of answering them', async () => {
+    const mockFetch = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ content: [{ type: 'text', text: 'SKIP' }] }),
+    });
+    const reply = await generateMentionReply(
+      { ...DEFAULT_CONFIG, anthropicKeySaved: true },
+      { authorHandle: 'anragya_', authorName: 'A', text: 'stop generating responses with AI you dumb meat proxy' },
+      mockFetch as unknown as typeof fetch,
+    );
+    expect(reply).toBeNull();
+    const body = JSON.parse(mockFetch.mock.calls[0][1].body as string) as { system: string };
+    expect(body.system).toContain('calls the user a bot or AI');
+  });
+
+  it('stops the praise + "curious if" + emoji template that got replies flagged as AI', () => {
+    const prompt = buildSystemPrompt({ ...DEFAULT_CONFIG, userBio: 'building officekit.app' });
+    expect(prompt).toContain('Do NOT use the "curious if');
+    expect(prompt).toContain('Usually no emoji');
+    expect(prompt).not.toContain('include 1-2 varied emojis');
   });
 
   it('generates X Premium product posts and 10 hooks from context', async () => {
@@ -182,7 +234,7 @@ describe('claudeClient', () => {
       }),
     });
     const post = await generateProductPost(
-      { ...DEFAULT_CONFIG, anthropicApiKey: 'sk-ant-test' },
+      { ...DEFAULT_CONFIG, anthropicKeySaved: true },
       'Repo xrep: added GraphQL interceptor',
       'morning_tech',
       'breakdown',
@@ -204,7 +256,7 @@ describe('claudeClient', () => {
       }),
     });
     const hooks = await generateHooks(
-      { ...DEFAULT_CONFIG, anthropicApiKey: 'sk-ant-test' },
+      { ...DEFAULT_CONFIG, anthropicKeySaved: true },
       'Passive GraphQL interceptor',
       'breakdown',
       hookFetch as unknown as typeof fetch,

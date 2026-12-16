@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Plan rows, full posts</title>
+<style>
+:root{--bg:#1e1e1e;--panel:#262626;--card:#2c2c2c;--line:#3a3a3a;--text:#e8e8e8;--muted:#9a9a9a;--green:#3fb950;--orange:#d29922;--accent:#3b82f6}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:13px -apple-system,system-ui,sans-serif;padding:16px}
+h1{font-size:16px;margin:0 0 4px} p.note{color:var(--muted);margin:0 0 16px;max-width:900px}
+h2{font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);margin:24px 0 8px}
+.old{display:grid;grid-template-columns:110px 1fr 80px;gap:12px;padding:10px 0;border-bottom:1px solid var(--line);max-width:760px}
+.old .l{font-size:11px;color:var(--muted)} .old .l b{color:var(--text)}
+.old .t{font-weight:600} .old .p{font-size:11px;color:var(--muted);margin-top:4px}
+.ok{color:var(--green);font-size:11px;font-weight:600} .dr{color:var(--orange);font-size:11px;font-weight:600}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(420px,1fr));gap:14px;max-width:1100px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden;display:flex;flex-direction:column}
+.head{display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.when{display:flex;align-items:center;gap:6px;background:#1a1a1a;border:1px solid var(--line);border-radius:6px;padding:3px 8px;font-size:12px}
+.when b{font-weight:600}
+.pill{font-size:11px;border:1px solid var(--line);border-radius:999px;padding:1px 8px;color:var(--muted)}
+.grow{flex:1}
+.angle{padding:10px 12px 0;font-size:12px;color:var(--muted)} .angle b{color:var(--text)}
+.post{margin:8px 12px;padding:12px;background:#1a1a1a;border:1px solid var(--line);border-radius:8px;font-size:14px;line-height:1.5;white-space:pre-wrap;min-height:180px}
+.foot{display:flex;align-items:center;gap:8px;padding:0 12px 10px;font-size:11px;color:var(--muted)}
+button{background:#3a3a3a;color:var(--text);border:0;border-radius:6px;padding:4px 10px;font-size:12px}
+button.link{background:none;color:var(--accent);padding:2px}
+ul{color:var(--muted);max-width:900px}
+</style></head><body>
+<h1>Write → plan rows</h1>
+<p class="note">Before: the date column says "Any day / next free time" even after scheduling, the post shows 2 lines and opens a small box to read it. After: each post is a card with the full text, its real date and time at the top (editable, also after scheduling), and the text editable in place.</p>
+
+<h2>Before</h2>
+<div class="old"><div class="l"><b>Any day</b><br>next free time ·<br>Hot Take<br>LinkedIn · Personal</div><div><div class="t">Laws without enforcement are just expensive theater…</div><div class="p">Laws without enforcement are just expensive theater.<br>India's DPDP Act is well-intentioned, but I'm skeptical it'll…</div></div><div class="ok">Scheduled ✓</div></div>
+<div class="old"><div class="l"><b>Any day</b><br>next free time ·<br>Hot Take<br>LinkedIn EasyDP</div><div><div class="t">Laws alone won't shift behaviour…</div><div class="p">You're right—Indians are numb to data leaks…</div></div><div class="ok">Scheduled ✓</div></div>
+
+<h2>After</h2>
+<div class="cards">
+  <div class="card">
+    <div class="head">
+      <span class="when">📅 <b>Thu 17 Dec</b> · <b>09:30</b> ▾</span>
+      <span class="pill">LinkedIn · Personal</span><span class="pill">Hot Take</span>
+      <span class="grow"></span><span class="dr">Draft</span>
+    </div>
+    <div class="angle">Angle: <b>Laws without enforcement are just expensive theater.</b> <button class="link">↻ Rewrite</button></div>
+    <div class="post">Laws without enforcement are just expensive theater.
+
+India's DPDP Act is well-intentioned, but I'm skeptical it'll shift user behavior or company practices. Here's why:
+
+First, we've normalized data leaks as news cycle items. A breach happens, it trends for 48 hours, then we move on. That cultural acceptance isn't fixed by writing a law.
+
+Second, enforcement is the real test. Fines mean nothing if they're negotiated down, delayed, or absorbed as a cost of doing business.
+
+Third, compliance theater is real…</div>
+    <div class="foot">1,184 / 3,000 characters · click the text to edit<span class="grow"></span><button class="link">Remove</button></div>
+  </div>
+  <div class="card">
+    <div class="head">
+      <span class="when">📅 <b>Fri 18 Dec</b> · <b>09:30</b> ▾</span>
+      <span class="pill">LinkedIn EasyDP</span><span class="pill">Hot Take</span>
+      <span class="grow"></span><span class="ok">Scheduled ✓</span>
+    </div>
+    <div class="angle">Angle: <b>Visible consent practices win customers.</b></div>
+    <div class="post">You're right—Indians are numb to data leaks. We scroll past breach news like weather updates. So will DPDP Act change that? Not by itself.
+
+Laws alone won't shift behaviour—but businesses that build trust through visible consent practices will win customers in a market that's finally paying attention to data handling…</div>
+    <div class="foot">On Zernio · changing the time moves it there<span class="grow"></span><button class="link">Unschedule</button></div>
+  </div>
+</div>
+<ul>
+  <li>Cards sit two per row on a wide window, one per row on a narrow one. The full post is always visible (no click to expand).</li>
+  <li>The date and time at the top is the real slot: picked from the account's times when angles are suggested, changeable before writing, before scheduling, and after (Zernio moves the post).</li>
+  <li>Editing the text of a scheduled post is locked; Unschedule first (Zernio removes it), edit, then schedule again.</li>
+  <li>The plan summary bar and the one primary button stay as they are.</li>
+</ul>
+</body></html>

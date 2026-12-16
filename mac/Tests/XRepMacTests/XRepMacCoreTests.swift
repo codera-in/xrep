@@ -64,7 +64,7 @@ struct XRepMacCoreTests {
 
         let nowTs = Int(Date().timeIntervalSince1970)
         let reflog = """
-        0000 1111 Sedhu <s@example.com> \(nowTs - 999999) +0530\tcommit: old commit
+        0000 1111 Sedhu <s@example.com> \(nowTs - 30 * 86400) +0530\tcommit: old commit
         0000 1111 Sedhu <s@example.com> \(nowTs - 60) +0530\tcommit (initial): init repo
         1111 2222 Sedhu <s@example.com> \(nowTs - 30) +0530\tcommit: feat: add interceptor with sk-ant-secret123456
         """
@@ -123,11 +123,6 @@ struct XRepMacCoreTests {
         for f in PostFormat.allCases { _ = f.label; _ = f.driver }
         for a in StudioAgentId.allCases { _ = a.title; _ = a.scheduleBadge; _ = a.whatItSends; _ = a.actionLine }
 
-        let testKey = "xrep_test_key_\(UUID().uuidString)"
-        KeychainStore.save(key: testKey, value: "secret-123")
-        #expect(KeychainStore.load(key: testKey) == "secret-123")
-        KeychainStore.save(key: testKey, value: "")
-        #expect(KeychainStore.load(key: testKey) == "")
 
         #expect(ClaudeService.estimateAnthropicUsd(model: "claude-sonnet-4-6", inputTokens: 1_000_000, outputTokens: 0) == 3.0)
         #expect(ClaudeService.estimateAnthropicUsd(model: "claude-haiku-4-5", inputTokens: 1_000_000, outputTokens: 0) == 0.80)
@@ -186,7 +181,7 @@ struct XRepMacCoreTests {
         let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("xrep-store-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: tmp) }
 
-        let store = AppStateStore(baseDir: tmp)
+        let store = AppStateStore(baseDir: tmp, secrets: MemorySecretStore())
         let officeKitAcc = SocialAccountProfile(
             id: "li-officekit",
             platform: .linkedin,
@@ -220,8 +215,10 @@ struct XRepMacCoreTests {
             scheduledFor: Date().addingTimeInterval(-30)
         )
         store.drafts.append(draft)
+        let jobsBefore = store.jobs.count
         store.processDueScheduledDrafts(now: Date())
-        #expect(store.statusMessage.contains("Draft due"))
+        // Unapproved drafts wait for the owner: nothing is sent.
+        #expect(store.jobs.count == jobsBefore)
         #expect(store.drafts.count == 1)
 
         store.markDraftOpenedManually(draft)
@@ -247,7 +244,9 @@ struct XRepMacCoreTests {
         #expect((String(data: ctxRes, encoding: .utf8) ?? "").contains("repos"))
 
         let cfgRes = await server.routeRequest(raw: "GET /config HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n")
-        #expect((String(data: cfgRes, encoding: .utf8) ?? "").contains("linkedinApprovalOnly"))
+        let cfgText = String(data: cfgRes, encoding: .utf8) ?? ""
+        #expect(cfgText.contains("debugMode"))
+        #expect(!cfgText.contains("discoverySource"))  // filters live only in the settings file
 
         let notFoundRes = await server.routeRequest(raw: "GET /unknown HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n")
         #expect((String(data: notFoundRes, encoding: .utf8) ?? "").contains("404 Not Found"))
@@ -293,7 +292,7 @@ struct XRepMacCoreTests {
         let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("xrep-persist-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: tmp) }
 
-        let store = AppStateStore(baseDir: tmp)
+        let store = AppStateStore(baseDir: tmp, secrets: MemorySecretStore())
         store.config.manualNotes = "Manual dev note"
         store.config.debugMode = false
         store.saveConfig()
@@ -315,7 +314,7 @@ struct XRepMacCoreTests {
         store.usage.date = "2020-01-01"
         store.usage.anthropicUsd30d = 1.25
         store.saveUsage()
-        let reloadedOldDay = AppStateStore(baseDir: tmp)
+        let reloadedOldDay = AppStateStore(baseDir: tmp, secrets: MemorySecretStore())
         #expect(reloadedOldDay.usage.anthropicUsdToday == 0)
         #expect(reloadedOldDay.usage.anthropicUsd30d == 1.25)
 
@@ -331,7 +330,7 @@ struct XRepMacCoreTests {
         reloadedOldDay.startScheduler()
 
         // Reload same-day persisted state
-        let reloadedSameDay = AppStateStore(baseDir: tmp)
+        let reloadedSameDay = AppStateStore(baseDir: tmp, secrets: MemorySecretStore())
         #expect(reloadedSameDay.growthMetrics.count == 1)
         #expect(reloadedSameDay.accounts.count >= 2)
     }

@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Send to X: before and after</title>
+<style>
+  :root { --bg:#0d1117; --panel:#161b22; --line:#30363d; --text:#e6edf3; --muted:#8b949e; --blue:#2563eb; --green:#3fb950; --amber:#d29922; }
+  @media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) { --bg:#f6f8fa; --panel:#fff; --line:#d0d7de; --text:#1f2328; --muted:#656d76; --blue:#2563eb; --green:#1a7f37; --amber:#9a6700; } }
+  :root[data-theme="dark"] { --bg:#0d1117; --panel:#161b22; --line:#30363d; --text:#e6edf3; --muted:#8b949e; }
+  body { margin:0; padding:16px; background:var(--bg); color:var(--text); font:14px/1.45 -apple-system, system-ui, sans-serif; }
+  h1 { font-size:18px; margin:0 0 4px; }
+  .sub { color:var(--muted); margin:0 0 16px; font-size:13px; }
+  .grid { display:grid; grid-template-columns:1fr; gap:16px; }
+  @media (min-width:900px) { .grid { grid-template-columns:1fr 1fr; } }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:14px; }
+  .label { font-size:11px; letter-spacing:.06em; text-transform:uppercase; color:var(--muted); margin-bottom:8px; }
+  .draft { border:1px solid var(--line); border-radius:8px; padding:10px; white-space:pre-wrap; font-size:13px; min-height:90px; }
+  .row { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; align-items:center; }
+  .btn { border:1px solid var(--line); background:transparent; color:var(--text); border-radius:8px; padding:7px 12px; font:inherit; }
+  .btn.primary { background:var(--blue); border-color:var(--blue); color:#fff; }
+  .btn.dim { opacity:.45; }
+  .status { margin-top:10px; font-size:13px; border-radius:8px; padding:8px 10px; border:1px solid var(--line); }
+  .status.ok { border-color:var(--green); color:var(--green); }
+  .status.warn { border-color:var(--amber); color:var(--amber); }
+  .steps { margin:10px 0 0; padding-left:18px; color:var(--muted); font-size:13px; }
+  .tag { display:inline-block; font-size:11px; padding:2px 8px; border-radius:999px; border:1px solid var(--line); color:var(--muted); }
+  .note { color:var(--muted); font-size:12px; margin-top:10px; }
+</style>
+</head>
+<body>
+  <h1>Send to X: before and after</h1>
+  <p class="sub">Mac app Approval Queue, one draft card. Phone width first, two columns on a wide window.</p>
+
+  <div class="grid">
+    <section class="card" aria-label="Before">
+      <div class="label">Before (today)</div>
+      <div class="draft">just shipped licensing that actually logs when it works...</div>
+      <div class="row">
+        <button class="btn">Schedule</button>
+        <button class="btn">Discard</button>
+        <button class="btn">Copy Only</button>
+        <button class="btn primary">Copy &amp; Open X</button>
+      </div>
+      <ol class="steps">
+        <li>Copies the draft to the clipboard.</li>
+        <li>Opens a new X tab in your browser.</li>
+        <li>You paste the text and click Post yourself.</li>
+      </ol>
+      <div class="note">Two problems: a new X tab every time, and a manual paste.</div>
+    </section>
+
+    <section class="card" aria-label="After">
+      <div class="label">After (proposed)</div>
+      <div class="draft">just shipped licensing that actually logs when it works...</div>
+      <div class="row">
+        <button class="btn">Schedule</button>
+        <button class="btn">Discard</button>
+        <button class="btn">Copy Only</button>
+        <button class="btn primary">Send to X</button>
+      </div>
+      <div class="status ok">Sent to the X tab. Text is typed in. Review it, then press Post on X. <span class="tag">Not posted yet</span></div>
+      <ol class="steps">
+        <li>The Mac app queues one job for the extension.</li>
+        <li>The extension reuses your open X tab, or opens the compose page once.</li>
+        <li>It types the draft into the compose box and stops there.</li>
+        <li>Post is never clicked by the app. You press it on X.</li>
+      </ol>
+      <div class="note">Dry Run shows "Dry run: nothing typed" and changes nothing. Copy &amp; Open X stays as a fallback.</div>
+    </section>
+  </div>
+
+  <section class="card" style="margin-top:16px" aria-label="Status states">
+    <div class="label">Status line states (under the card)</div>
+    <div class="row">
+      <span class="tag">Queued, waiting for Chrome</span>
+      <span class="tag">Opening X</span>
+      <span class="tag">Typed, not posted</span>
+      <span class="tag">X not logged in</span>
+      <span class="tag">Extension offline: use Copy &amp; Open X</span>
+    </div>
+    <div class="note">Blocked states show a reason and the fallback button. Nothing is retried in a loop.</div>
+  </section>
+</body>
+</html>

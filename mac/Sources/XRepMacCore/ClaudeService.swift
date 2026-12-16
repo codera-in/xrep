@@ -15,6 +15,10 @@ public enum ClaudeService {
         return (Double(inputTokens) / 1_000_000.0) * inPerM + (Double(outputTokens) / 1_000_000.0) * outPerM
     }
 
+    /// Told about every call: (nil, nil) on success, else the HTTP status (nil for a network error)
+    /// and the message. XRep Studio uses it to warn about a rejected key or no credit.
+    nonisolated(unsafe) public static var observer: (@Sendable (_ status: Int?, _ message: String?) -> Void)?
+
     public static func callText(
         apiKey: String,
         model: String,
@@ -25,6 +29,7 @@ public enum ClaudeService {
     ) async throws -> ClaudeResponse {
         let trimmedKey = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedKey.isEmpty else {
+            observer?(401, "Missing Anthropic API key in Keychain.")
             throw NSError(domain: "XRepMac", code: 401, userInfo: [NSLocalizedDescriptionKey: "Missing Anthropic API key in Keychain."])
         }
 
@@ -42,11 +47,21 @@ public enum ClaudeService {
         ]
         req.httpBody = try JSONSerialization.data(withJSONObject: body)
 
-        let (data, response) = try await session.data(for: req)
+        let data: Data
+        let response: URLResponse
+        do {
+            (data, response) = try await session.data(for: req)
+        } catch {
+            observer?(nil, error.localizedDescription)
+            throw error
+        }
         guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
             let msg = String(data: data, encoding: .utf8) ?? "Anthropic API error"
-            throw NSError(domain: "XRepMac", code: 500, userInfo: [NSLocalizedDescriptionKey: msg])
+            let code = (response as? HTTPURLResponse)?.statusCode ?? 500
+            observer?(code, msg)
+            throw NSError(domain: "XRepMac", code: code, userInfo: [NSLocalizedDescriptionKey: msg])
         }
+        observer?(nil, nil)
 
         guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
               let content = json["content"] as? [[String: Any]],
@@ -68,14 +83,25 @@ public enum ClaudeService {
         model: String,
         format: PostFormat,
         context: String,
+        bio: String = "",
+        persona: String = "",
+        idea: String = "",
         session: URLSession = .shared
     ) async throws -> (hooks: [String], inputTokens: Int, outputTokens: Int) {
         let sys = """
-        Generate 10 distinct, scroll-stopping opening hooks for X/LinkedIn (\(format.label) format, optimizing for \(format.driver)).
-        Each hook should be 1-2 punchy lines, specific, zero hashtags, zero AI clichés.
+        Write 10 distinct opening hooks for posts by this person (\(format.label) format, optimizing for \(format.driver)).
+        Who they are (bio): \(bio.isEmpty ? "(not given)" : bio)
+        Their voice: \(persona.isEmpty ? "(not given)" : persona)
+        \(topicRule(idea))
+        \(truthRule)
+        Each hook is 1-2 short lines, zero hashtags, zero AI clichés.
         Return ONLY a JSON array of 10 strings.
         """
-        let res = try await callText(apiKey: apiKey, model: model, systemPrompt: sys, userPrompt: context, maxTokens: 700, session: session)
+        let work = context.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            ? "Their recent work: (none found). Write hooks as opinions, questions or lessons, with no claims about their results."
+            : "Their recent work and notes (the only facts you may use):\n\(context)"
+        let user = [topicLine(idea), work].compactMap { $0 }.joined(separator: "\n\n")
+        let res = try await callText(apiKey: apiKey, model: model, systemPrompt: sys, userPrompt: user, maxTokens: 700, session: session)
         let cleaned = res.text
             .replacingOccurrences(of: #"^```(?:json)?\s*|\s*```$"#, with: "", options: .regularExpression)
             .trimmingCharacters(in: .whitespacesAndNewlines)
@@ -93,6 +119,95 @@ public enum ClaudeService {
         return (fallback, res.inputTokens, res.outputTokens)
     }
 
+    /// `count` post angles on the topic for one account, each with its style (or `fixedStyle` for all).
+    public static func generateAngles(
+        apiKey: String,
+        model: String,
+        account: SocialAccountProfile,
+        topic: String,
+        count: Int,
+        briefs: [String],
+        fixedStyle: PostFormat?,
+        avoid: [String] = [],
+        session: URLSession = .shared
+    ) async throws -> (angles: [(angle: String, style: PostFormat)], inputTokens: Int, outputTokens: Int) {
+        let styles = PostFormat.allCases.map(\.rawValue).joined(separator: ", ")
+        let sys = """
+        Plan \(count) different posts for this account, one angle each.
+        Account: \(account.label) (\(account.platform.label) · \(account.kind.label))
+        Bio: \(account.bio.isEmpty ? "(not given)" : account.bio)
+        Voice: \(account.personaPrompt.isEmpty ? "(not given)" : account.personaPrompt)
+        How to find angles: \(briefs.joined(separator: " / "))
+        \(topicRule(topic))
+        \(truthRule)
+        Each angle is one specific sentence a post can be written from. No two angles may make the same point.
+        \(fixedStyle.map { "Every style is \"\($0.rawValue)\"." } ?? "Vary the styles across the plan. Styles: \(styles).")
+        Return ONLY a JSON array of \(count) objects: {"angle": "...", "style": "one of: \(styles)"}.
+        """
+        let user = [topicLine(topic), avoidLine(avoid)].compactMap { $0 }.joined(separator: "\n\n")
+        let res = try await callText(apiKey: apiKey, model: model, systemPrompt: sys,
+                                     userPrompt: user.isEmpty ? "Plan the posts." : user, maxTokens: 300 + count * 80, session: session)
+        return (parseAngles(res.text, fixedStyle: fixedStyle), res.inputTokens, res.outputTokens)
+    }
+
+    /// Reads [{"angle","style"}] from Claude's reply; an unknown style falls back to Question.
+    static func parseAngles(_ raw: String, fixedStyle: PostFormat?) -> [(angle: String, style: PostFormat)] {
+        guard let start = raw.firstIndex(of: "["), let end = raw.lastIndex(of: "]"), start < end,
+              let data = String(raw[start...end]).data(using: .utf8),
+              let list = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else { return [] }
+        return list.compactMap { item in
+            guard let angle = (item["angle"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !angle.isEmpty else { return nil }
+            let style = fixedStyle ?? (item["style"] as? String).flatMap(PostFormat.init(rawValue:)) ?? .question
+            return (angle, style)
+        }
+    }
+
+    /// What each format looks like on LinkedIn, where posts run longer and threads do not exist.
+    static func linkedInShape(_ format: PostFormat) -> String {
+        switch format {
+        case .breakdown: return "explain one topic step by step in 4-6 short paragraphs, each making one point."
+        case .buildInPublic: return "share what was built or learned, first-hand, in 3-5 short paragraphs with one takeaway."
+        case .tutorial: return "a numbered list of 3-7 practical steps or checks, one short line each, with a one-line intro and a one-line close."
+        case .hotTake: return "state one clear opinion in the first line, back it with 2-3 short reasons, invite disagreement."
+        case .oneLiner: return "one short, quotable line, optionally followed by one sentence of context."
+        case .question: return "open with one specific question the reader can answer from their own work, add 2-3 lines of context, end by asking for their answer in the comments."
+        }
+    }
+
+    /// The typed topic leads. When the work context is empty (topic-only drafting), no repo work is used.
+    /// The owner's typed idea is the topic. Without this, the long work context drowns it out.
+    static func topicRule(_ idea: String) -> String {
+        let topic = idea.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !topic.isEmpty else { return "" }
+        return """
+        TOPIC (required): everything you write must be about the owner's topic: "\(topic)". \
+        Use the work context only where it is relevant to this topic; ignore unrelated projects. \
+        The topic itself counts as something you may write about, but still never invent facts or results.
+        """
+    }
+
+    /// For a plan of many posts on one topic: each post takes a new angle.
+    static func avoidLine(_ titles: [String]) -> String? {
+        let list = titles.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+        guard !list.isEmpty else { return nil }
+        return "Posts already written on this topic (take a clearly different angle, question or example):\n"
+            + list.map { "- \($0)" }.joined(separator: "\n")
+    }
+
+    static func topicLine(_ idea: String) -> String? {
+        let topic = idea.trimmingCharacters(in: .whitespacesAndNewlines)
+        return topic.isEmpty ? nil : "Owner's topic (write about this):\n\(topic)"
+    }
+
+    /// Shared by the hook and post writers: posts go out under the owner's name, so nothing may be invented.
+    static let truthRule = """
+    TRUTH RULE (most important): use only facts stated in the bio, the voice notes or the context.
+    Never invent numbers (revenue, MRR, users, followers, money spent or earned), employers, \
+    funding, accelerators such as YC, failures, launches, quitting a job, locations or life events.
+    If the context has no result to report, write an opinion, a question, an observation or a lesson \
+    from the work that is described, without claiming outcomes.
+    """
+
     public static func generateAccountPost(
         apiKey: String,
         model: String,
@@ -100,15 +215,17 @@ public enum ClaudeService {
         format: PostFormat,
         context: String,
         hook: String? = nil,
+        idea: String = "",
+        avoid: [String] = [],
         session: URLSession = .shared
     ) async throws -> (title: String, postText: String, inputTokens: Int, outputTokens: Int) {
         let platformGuidance: String
         if account.platform == .x {
             platformGuidance = "Write an X Premium post (\(format.label), optimizing for \(format.driver)), 400-1400 chars, punchy hook, clean line breaks, zero hashtags, zero AI clichés."
         } else if account.kind == .companyPage {
-            platformGuidance = "Write a LinkedIn Company Page post for \(account.label): crisp product/engineering update, 3-4 short paragraphs, concrete value, optional 2-3 hashtags at the very end."
+            platformGuidance = "Write a LinkedIn Company Page post for \(account.label) in the \(format.label) format: \(linkedInShape(format)) In the company's voice, concrete value for the reader, optional 2-3 hashtags at the very end."
         } else {
-            platformGuidance = "Write a LinkedIn Personal profile post: 3-5 short readable paragraphs, founder storytelling + engineering takeaway, optional 2-3 hashtags at the very end."
+            platformGuidance = "Write a LinkedIn Personal profile post in the \(format.label) format: \(linkedInShape(format)) First person, plain and readable, optional 2-3 hashtags at the very end."
         }
 
         let sys = """
@@ -118,9 +235,14 @@ public enum ClaudeService {
         Voice/Persona: \(account.personaPrompt)
         Format rule: \(platformGuidance)
         Never mention unrelated products or accounts outside the provided context.
+        \(topicRule(idea))
+        \(truthRule)
+        If the opening hook claims something the context does not support, rewrite the hook so it is true.
         Return ONLY valid JSON: {"title":"short 4-7 word angle","postText":"exact post text"}
         """
         let user = [
+            topicLine(idea),
+            avoidLine(avoid),
             hook.map { "Use this opening hook:\n\($0)" },
             "Context:\n\(context)",
         ].compactMap { $0 }.joined(separator: "\n\n")

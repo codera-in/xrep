@@ -26,6 +26,10 @@ struct DebugLogsView: View {
                     NSPasteboard.general.setString(store.diagnosticBundle(), forType: .string)
                     store.statusMessage = "Copied diagnostic logs"
                 }
+                Button("Reveal Log File") {
+                    NSWorkspace.shared.activateFileViewerSelecting([store.debugLogFileURL])
+                }
+                .help(store.debugLogFileURL.path)
                 Button("Clear", role: .destructive) {
                     store.clearDebugLogs()
                 }

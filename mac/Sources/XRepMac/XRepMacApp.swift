@@ -1,6 +1,13 @@
 import SwiftUI
 import XRepMacCore
 
+extension Notification.Name {
+    /// Posted when the app is opened with an xrep://settings link.
+    static let xrepOpenSettings = Notification.Name("xrep.openSettings")
+    /// Posted by the ideas workflow after a draft is added, to show Review & Send.
+    static let xrepOpenReview = Notification.Name("xrep.openReview")
+}
+
 @main
 struct XRepMacApp: App {
     @StateObject private var store: AppStateStore
@@ -9,12 +16,15 @@ struct XRepMacApp: App {
 
     init() {
         let s = AppStateStore()
+        s.unifySettings()
         s.notifyWarning = { title, body in WarningNotifier.post(title: title, body: body) }
+        s.notifyInfo = { title, body in WarningNotifier.post(title: title, body: body) }
         WarningNotifier.requestPermission()
         _store = StateObject(wrappedValue: s)
         let b = LocalBridgeServer(port: s.config.bridgePort, store: s)
         self.bridge = b
         b.start()
+        s.watchServices()
         s.startScheduler()
     }
 
@@ -22,6 +32,13 @@ struct XRepMacApp: App {
         Window("XRep Studio", id: "studio") {
             MainContentView(store: store)
                 .frame(minWidth: 920, minHeight: 650)
+                .onOpenURL { url in
+                    // xrep://settings (from the Chrome extension's options page) opens Extension & Settings.
+                    if url.scheme == "xrep", url.host == "settings" {
+                        NotificationCenter.default.post(name: .xrepOpenSettings, object: nil)
+                        NSApp.activate(ignoringOtherApps: true)
+                    }
+                }
         }
 
         MenuBarExtra("XRep", systemImage: "bolt.horizontal.circle.fill") {
@@ -56,20 +73,25 @@ struct XRepMacApp: App {
 
 struct MainContentView: View {
     @ObservedObject var store: AppStateStore
-    @State private var selectedTab: String = "studio"
+    @State private var selectedTab: String = "dashboard"
 
     var body: some View {
         NavigationSplitView {
             List(selection: $selectedTab) {
-                Label("Studio (6 Agents)", systemImage: "sparkles").tag("studio")
-                Label("Growth & Schedules", systemImage: "chart.line.uptrend.xyaxis").tag("growth")
-                Label("Approval Queue (\(store.drafts.count))", systemImage: "tray.and.arrow.up").tag("queue")
-                Label("Accounts & Personas (\(store.accounts.count))", systemImage: "person.2").tag("accounts")
-                Label("Extension & Settings", systemImage: "gearshape").tag("settings")
-                Label("Debug & Logs (\(store.debugLogs.count))", systemImage: "ladybug").tag("debug")
-                Label("How to Use", systemImage: "book").tag("guide")
+                // Four screens: write, review and send, settings, logs. Other screens are kept in code for later.
+                Label("Dashboard", systemImage: "square.grid.2x2").tag("dashboard")
+                Label("Write", systemImage: "square.and.pencil").tag("studio")
+                Label("Review & Send (\(store.drafts.count))", systemImage: "tray.and.arrow.up").tag("queue")
+                Label("Settings", systemImage: "gearshape").tag("settings")
+                Label("Logs (\(store.debugLogs.count))", systemImage: "ladybug").tag("debug")
             }
             .listStyle(.sidebar)
+            .onReceive(NotificationCenter.default.publisher(for: .xrepOpenSettings)) { _ in
+                selectedTab = "settings"
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .xrepOpenReview)) { _ in
+                selectedTab = "queue"
+            }
             .navigationSplitViewColumnWidth(min: 205, ideal: 225)
         } detail: {
             VStack(spacing: 0) {
@@ -97,6 +119,8 @@ struct MainContentView: View {
                 Divider()
 
                 switch selectedTab {
+                case "dashboard":
+                    DashboardView(store: store)
                 case "growth":
                     GrowthView(store: store)
                 case "queue":
@@ -104,7 +128,7 @@ struct MainContentView: View {
                 case "accounts":
                     AccountsView(store: store)
                 case "settings":
-                    SettingsView(store: store)
+                    SettingsTabs(store: store)
                 case "debug":
                     DebugLogsView(store: store)
                 case "guide":
@@ -113,6 +137,8 @@ struct MainContentView: View {
                     StudioView(store: store)
                 }
             }
+            // macOS 26 Liquid Glass for every button in the app. Buttons with their own style keep it.
+            .buttonStyle(.glass)
         }
     }
 }

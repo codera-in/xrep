@@ -6,6 +6,9 @@ import { followAuthorOnPage, followBackFromNotifications, postReply, publishStan
 import { detectPageIssue, scrapeFollowerCount, scrapeMentions, scrapeTweets } from '../src/content/scraper';
 import { DEFAULT_CONFIG } from '../src/shared/storage';
 
+/** XRep reads a post for 8-20 s before replying; tests skip that wait. */
+const QUICK_READ: [number, number] = [10, 20];
+
 function makeVisible(el: HTMLElement) {
   Object.defineProperty(el, 'offsetParent', { get: () => document.body, configurable: true });
 }
@@ -45,7 +48,8 @@ describe('DOM content scripts & UI', () => {
   });
 
   it('scrapes tweets, mentions, and follower counts from X DOM', async () => {
-    const nowIso = new Date().toISOString();
+    // Old enough to pass the 5-minute rule, fresh enough for the age limit.
+    const nowIso = new Date(Date.now() - 10 * 60_000).toISOString();
     document.body.innerHTML = `
       <div data-testid="SideNav_AccountSwitcher_Button"></div>
       <article data-testid="tweet">
@@ -123,10 +127,10 @@ describe('DOM content scripts & UI', () => {
       editor.textContent = 'awesome launch 🚀';
     });
 
-    const postRes = await postReply('777', 'awesome launch 🚀', { minMs: 10, maxMs: 20 }, false);
+    const postRes = await postReply('777', 'awesome launch 🚀', { minMs: 10, maxMs: 20 }, false, QUICK_READ);
     expect(postRes.ok).toBe(true);
 
-    const dryReply = await postReply('777', 'awesome launch 🚀', { minMs: 10, maxMs: 20 }, true);
+    const dryReply = await postReply('777', 'awesome launch 🚀', { minMs: 10, maxMs: 20 }, true, QUICK_READ);
     expect(dryReply.ok).toBe(true);
   });
 
@@ -138,15 +142,26 @@ describe('DOM content scripts & UI', () => {
         <button data-testid="tweetButton">Post</button>
       </div>
       <div data-testid="UserCell">
+        <span>@dave</span>
+        <button aria-label="Follow @dave">Follow</button>
+      </div>
+      <div data-testid="UserCell">
         <span>@charlie</span>
-        <button aria-label="Follow @charlie">Follow</button>
+        <button aria-label="Follow back @charlie">Follow back</button>
       </div>
     `;
     const editor = document.querySelector('[data-testid="tweetTextarea_0"]') as HTMLElement;
     const postBtn = document.querySelector('[data-testid="tweetButton"]') as HTMLButtonElement;
-    const followBtn = document.querySelector('[aria-label="Follow @charlie"]') as HTMLButtonElement;
+    const followBtn = document.querySelector('[aria-label="Follow back @charlie"]') as HTMLButtonElement;
+    // A plain "Follow" (a suggestion, not a follower) must never be clicked by follow-back.
+    const suggestionBtn = document.querySelector('[aria-label="Follow @dave"]') as HTMLButtonElement;
     makeVisible(postBtn);
     makeVisible(followBtn);
+    makeVisible(suggestionBtn);
+    let suggestionClicked = false;
+    suggestionBtn.addEventListener('click', () => {
+      suggestionClicked = true;
+    });
     editor.addEventListener('paste', () => {
       editor.textContent = 'awesome launch 🚀';
     });
@@ -154,11 +169,18 @@ describe('DOM content scripts & UI', () => {
     const pubRes = await publishStandalonePost('awesome launch 🚀', { minMs: 10, maxMs: 20 }, false);
     expect(pubRes.ok).toBe(true);
 
+    // Premium posts run past 280 characters and must not be refused for length.
+    const longPost = 'shipping a one-time purchase mac app instead of a subscription. '.repeat(6).trim();
+    expect(longPost.length).toBeGreaterThan(280);
+    const longRes = await publishStandalonePost(longPost, { minMs: 0, maxMs: 0 }, true);
+    expect(longRes).toEqual({ ok: true });
+
     const followRes = await followBackFromNotifications(2, false);
     expect(followRes.ok).toBe(true);
     if (followRes.ok) {
       expect(followRes.followedHandles).toEqual(['charlie']);
     }
+    expect(suggestionClicked).toBe(false);
 
     const followAuthorRes = await followAuthorOnPage('charlie', false);
     expect(followAuthorRes.ok).toBe(true);
@@ -181,7 +203,7 @@ describe('DOM content scripts & UI', () => {
         <div data-testid="tweetTextarea_0" contenteditable="true"></div>
       </div>
     `;
-    const noBtnRes = await postReply('777', 'hi', { minMs: 10, maxMs: 20 }, false);
+    const noBtnRes = await postReply('777', 'hi', { minMs: 10, maxMs: 20 }, false, QUICK_READ);
     expect(noBtnRes.ok).toBe(false);
   });
 
@@ -193,7 +215,7 @@ describe('DOM content scripts & UI', () => {
       </div>
     `;
     const editor = document.querySelector('[data-testid="tweetTextarea_0"]') as HTMLElement;
-    const notFound = await postReply('999999', 'hi', { minMs: 10, maxMs: 20 }, false);
+    const notFound = await postReply('999999', 'hi', { minMs: 10, maxMs: 20 }, false, QUICK_READ);
     expect(notFound.ok).toBe(false);
 
     editor.addEventListener('paste', () => {
@@ -203,10 +225,17 @@ describe('DOM content scripts & UI', () => {
     expect(tooLong.ok).toBe(false);
   });
 
+  it('a page script left over from a reloaded XRep loads quietly instead of throwing', async () => {
+    (globalThis as unknown as { chrome: unknown }).chrome = {};
+    vi.resetModules();
+    await expect(import('../src/content/index')).resolves.toBeDefined();
+  });
+
   it('handles content/index.ts message listener', async () => {
     const listeners: Array<(m: unknown, s: unknown, sr: (r: unknown) => void) => boolean> = [];
     (globalThis as unknown as { chrome: unknown }).chrome = {
       runtime: {
+        id: 'xrep-test',
         onMessage: { addListener: (fn: (m: unknown, s: unknown, sr: (r: unknown) => void) => boolean) => listeners.push(fn) },
       },
     };
@@ -234,14 +263,14 @@ describe('DOM content scripts & UI', () => {
     })) as { ok: boolean };
     expect(mentionsRes.ok).toBe(true);
 
-    // Safe Copilot Mode: follow writes are refused even in dry run.
+    // Follows run on X only: this test page is not x.com, so they are refused.
     const followRes = (await dispatch({
       type: 'FOLLOW_BACK_FOLLOWERS',
       maxCount: 1,
       dryRun: true,
     })) as { ok: boolean; message: string };
     expect(followRes.ok).toBe(false);
-    expect(followRes.message).toContain('Safe Copilot Mode');
+    expect(followRes.message).toContain('X only');
 
     const followPageRes = (await dispatch({
       type: 'FOLLOW_ON_PAGE',
@@ -249,7 +278,12 @@ describe('DOM content scripts & UI', () => {
       dryRun: true,
     })) as { ok: boolean; message: string };
     expect(followPageRes.ok).toBe(false);
-    expect(followPageRes.message).toContain('Safe Copilot Mode');
+    expect(followPageRes.message).toContain('X only');
+
+    // Follower scraping stays locked.
+    const scanFollowersRes = (await dispatch({ type: 'SCAN_FOLLOWERS' })) as { ok: boolean; message: string };
+    expect(scanFollowersRes.ok).toBe(false);
+    expect(scanFollowersRes.message).toContain('Safe Copilot Mode');
 
     const followerCountRes = (await dispatch({
       type: 'GET_FOLLOWER_COUNT',
@@ -382,55 +416,34 @@ describe('DOM content scripts & UI', () => {
     await new Promise((r) => setTimeout(r, 20));
     expect(document.getElementById('quotaText')?.textContent).toBe('3 / 25');
     (document.getElementById('enabledToggle') as HTMLInputElement).click();
-    (document.getElementById('runNowBtn') as HTMLButtonElement).click();
+    // Each track card has its own Run now; it sends that track and shows the result under the card.
+    expect(document.getElementById('runNowBtn')).toBeNull();
+    expect(document.querySelectorAll('[data-run-track]')).toHaveLength(5);
+    (document.querySelector('[data-run-track="mentions"]') as HTMLButtonElement).click();
+    await new Promise((r) => setTimeout(r, 20));
+    const popupSend = (globalThis as unknown as { chrome: { runtime: { sendMessage: ReturnType<typeof vi.fn> } } }).chrome
+      .runtime.sendMessage;
+    expect(popupSend).toHaveBeenCalledWith({ type: 'RUN_TRACK_NOW', track: 'mentions' });
+    expect(document.getElementById('runResult-mentions')?.textContent).toBe('ok');
     (document.getElementById('openOptionsBtn') as HTMLButtonElement).click();
     (document.getElementById('clearActivityBtn') as HTMLButtonElement).click();
     await new Promise((r) => setTimeout(r, 20));
 
+    // The options page is only a link to the Mac app now. Its old form is gone.
     vi.resetModules();
     const optionsHtml = readFileSync(resolve(__dirname, '../src/options/options.html'), 'utf-8');
     document.body.innerHTML = optionsHtml.replace(/<script[\s\S]*?<\/script>/g, '');
-    await import('../src/options/options');
-    await new Promise((r) => setTimeout(r, 20));
-    expect((document.getElementById('dailyTargetMin') as HTMLInputElement).value).toBe('50');
-    document.getElementById('saveBtn')?.click();
-    await new Promise((r) => setTimeout(r, 20));
-    expect(document.getElementById('saveStatus')?.textContent).toBe('Settings saved!');
-
-    (document.getElementById('apiKey') as HTMLInputElement).value = '';
-    (document.getElementById('typesafeApiKey') as HTMLInputElement).value = '';
-    document.getElementById('testApiBtn')?.click();
-    document.getElementById('testJevBtn')?.click();
-
-    (document.getElementById('apiKey') as HTMLInputElement).value = 'sk-test';
-    (document.getElementById('typesafeApiKey') as HTMLInputElement).value = 'ts-test';
-    document.getElementById('testApiBtn')?.click();
-    document.getElementById('testJevBtn')?.click();
-    document.getElementById('runDailyPostNowBtn')?.click();
-    document.getElementById('runMentionsNowBtn')?.click();
-    document.getElementById('runFollowBackNowBtn')?.click();
-    document.getElementById('runHandshakeNowBtn')?.click();
-    document.getElementById('clearLogsBtn')?.click();
-    document.querySelectorAll<HTMLButtonElement>('.tab-btn').forEach((b) => b.click());
-    (document.querySelector('.approve-btn') as HTMLButtonElement | null)?.click();
-    (document.querySelector('.discard-btn') as HTMLButtonElement | null)?.click();
-    await new Promise((r) => setTimeout(r, 30));
-
-    // Error catch paths in options buttons
-    const sendMockErr = (globalThis as unknown as { chrome: { runtime: { sendMessage: ReturnType<typeof vi.fn> } } }).chrome.runtime.sendMessage;
-    sendMockErr.mockRejectedValue(new Error('IPC error'));
-    document.getElementById('testApiBtn')?.click();
-    document.getElementById('testJevBtn')?.click();
-    document.getElementById('runDailyPostNowBtn')?.click();
-    document.getElementById('runMentionsNowBtn')?.click();
-    document.getElementById('runFollowBackNowBtn')?.click();
+    expect(document.getElementById('openStudioBtn')).not.toBeNull();
+    expect(document.getElementById('apiKey')).toBeNull();
+    await import('../src/options/open-studio');
+    (document.getElementById('openStudioBtn') as HTMLButtonElement).click();
     await new Promise((r) => setTimeout(r, 30));
 
     // Render popup in running and paused_challenge states
     vi.resetModules();
     const sendMock = (globalThis as unknown as { chrome: { runtime: { sendMessage: ReturnType<typeof vi.fn> } } }).chrome.runtime.sendMessage;
     sendMock.mockResolvedValueOnce({
-      config: { ...DEFAULT_CONFIG, enabled: true, mode: 'dry_run', anthropicApiKey: '' },
+      config: { ...DEFAULT_CONFIG, enabled: true, mode: 'dry_run', anthropicKeySaved: false },
       stats: { date: '2026-12-05', todayTarget: 20, repliesSent: 0, mentionRepliesSent: 0, followBacksSent: 0, status: 'running', runProgress: 65, runStep: 'Testing...' },
       logs: [],
       queue: [],
@@ -446,7 +459,7 @@ describe('DOM content scripts & UI', () => {
         ...DEFAULT_CONFIG,
         enabled: false,
         mode: 'approval',
-        anthropicApiKey: 'sk-ok',
+        anthropicKeySaved: true,
         handshake: { ...DEFAULT_CONFIG.handshake, enabled: true },
         dailyPost: { ...DEFAULT_CONFIG.dailyPost, enabled: true },
         engagement: { ...DEFAULT_CONFIG.engagement, replyToMentionsEnabled: true, followBackEnabled: true },
@@ -571,7 +584,7 @@ describe('DOM content scripts & UI', () => {
         <div data-testid="User-Name"><span>Api Builder</span></div>
         <a href="/ApiBuilder/status/999111">link</a>
         <div data-testid="tweetText">Shipping our new AI developer tool in public today!</div>
-        <time datetime="${new Date().toISOString()}"></time>
+        <time datetime="${new Date(Date.now() - 10 * 60_000).toISOString()}"></time>
         <div data-testid="like">5</div>
         <div data-testid="reply">1</div>
       </article>

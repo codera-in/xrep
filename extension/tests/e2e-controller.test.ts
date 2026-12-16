@@ -23,7 +23,7 @@ describe.skipIf(!enabled)('worker to Mac controller, real HTTP', () => {
         query: async () => [{ id: 7, status: 'complete' }],
         create: async () => ({ id: 7 }),
         update: async () => ({ id: 7 }),
-        get: async () => ({ id: 7, status: 'complete' }),
+        get: async () => ({ id: 7, status: 'complete', url: 'https://x.com/home' }),
         sendMessage: async () => ({ ok: false, reason: 'rate_limited', message: 'Rate limit hit' }),
       },
     };

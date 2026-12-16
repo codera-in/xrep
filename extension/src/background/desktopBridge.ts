@@ -1,4 +1,5 @@
-import { getConfig, saveConfig } from '../shared/storage';
+import { getConfig, getStoredStats } from '../shared/storage';
+import { publishApprovedXPost } from './orchestrator';
 import type { ContentMessage, DesktopBridgeStatus, DesktopJob, PostResult, ScanResult } from '../shared/types';
 
 export const DESKTOP_BRIDGE_URL = 'http://127.0.0.1:4789';
@@ -44,6 +45,44 @@ async function openOrUpdateTargetTab(url: string): Promise<number> {
   }
   await sleep(1800);
   return tabId;
+}
+
+let lastStatsSent = '';
+
+/** For tests: forget what was last reported. */
+export function resetStatsReportForTests(): void {
+  lastStatsSent = '';
+}
+
+/**
+ * Reports today's running counts (replies, mention replies, follow-backs, handshakes, product posts)
+ * to the Mac app, which keeps a daily history for the dashboard. Local only: nothing is read from X.
+ * Sent only when a count changed.
+ */
+export async function sendStatsToMac(fetchFn: typeof fetch = fetch): Promise<boolean> {
+  const stats = await getStoredStats();
+  if (!stats?.date) return false;
+  const body = JSON.stringify({
+    date: stats.date,
+    repliesSent: stats.repliesSent ?? 0,
+    mentionRepliesSent: stats.mentionRepliesSent ?? 0,
+    followBacksSent: stats.followBacksSent ?? 0,
+    handshakesSent: stats.handshakesSent ?? 0,
+    productPostsSent: stats.productPostsSent ?? 0,
+  });
+  if (body === lastStatsSent) return false;
+  try {
+    const res = await fetchFn(`${DESKTOP_BRIDGE_URL}/stats`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body,
+    });
+    if (!res.ok) return false;
+    lastStatsSent = body;
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 async function sendResultToMac(
@@ -96,39 +135,17 @@ export async function pollDesktopBridge(fetchFn: typeof fetch = fetch): Promise<
     clearTimeout(timer);
   }
 
+  await sendStatsToMac(fetchFn);
+
   if (jobs.length === 0) {
     status.currentJob = undefined;
     await saveDesktopBridgeStatus(status);
     return status;
   }
 
+  // Mode, discovery source and filters come only from the Mac app's settings file. An older
+  // /config sync here overwrote them on every run, which reset the owner's choices.
   const config = await getConfig();
-  // Sync fine-tuning settings from XRepMac desktop app when connected
-  try {
-    const cfgRes = await fetchFn(`${DESKTOP_BRIDGE_URL}/config`);
-    if (cfgRes.ok) {
-      const remote = (await cfgRes.json()) as {
-        ok?: boolean;
-        dryRun?: boolean;
-        discoverySource?: 'both' | 'search' | 'home';
-        minFollowers?: number;
-        maxFollowers?: number;
-        maxPostAgeHours?: number;
-        authorCooldownHours?: number;
-      };
-      if (remote.ok) {
-        if (typeof remote.dryRun === 'boolean') config.mode = remote.dryRun ? 'dry_run' : config.mode === 'dry_run' ? 'approval' : config.mode;
-        if (remote.discoverySource) config.discoverySource = remote.discoverySource;
-        if (typeof remote.minFollowers === 'number') config.filters.minFollowers = remote.minFollowers;
-        if (typeof remote.maxFollowers === 'number') config.filters.maxFollowers = remote.maxFollowers;
-        if (typeof remote.maxPostAgeHours === 'number') config.filters.maxAgeHours = remote.maxPostAgeHours;
-        if (typeof remote.authorCooldownHours === 'number') config.filters.authorCooldownHours = remote.authorCooldownHours;
-        await saveConfig(config);
-      }
-    }
-  } catch {
-    // non-fatal config sync error
-  }
 
   for (const job of jobs) {
     status.currentJob = `${job.accountLabel} · ${job.action}`;
@@ -172,18 +189,14 @@ export async function pollDesktopBridge(fetchFn: typeof fetch = fetch): Promise<
         const targetUrl =
           job.targetUrl?.trim() ||
           (job.action === 'SCAN_FEED' ? 'https://x.com/home' : 'https://x.com/compose/post');
-        const tabId = await openOrUpdateTargetTab(targetUrl);
         if (job.action === 'PUBLISH_POST') {
-          const res = (await chrome.tabs.sendMessage(tabId, {
-            type: 'PUBLISH_POST',
-            postText: job.text,
-            typingSpeed: config.typingSpeed,
-            dryRun: job.dryRun,
-          } satisfies ContentMessage)) as PostResult;
+          // Approved posts go out from XRep's background window, never from the owner's own x.com tab.
+          const res = await publishApprovedXPost(job.text, job.dryRun);
           ok = res.ok;
           failReason = res.ok ? undefined : res.reason;
           message = res.ok ? (job.dryRun ? 'Dry-run X post simulated' : 'Posted on X') : res.message;
         } else if (job.action === 'PUBLISH_REPLY') {
+          const tabId = await openOrUpdateTargetTab(targetUrl);
           const tweetIdMatch = targetUrl.match(/\/status\/(\d+)/);
           const tweetId = tweetIdMatch ? tweetIdMatch[1] : '';
           const res = (await chrome.tabs.sendMessage(tabId, {
@@ -197,6 +210,7 @@ export async function pollDesktopBridge(fetchFn: typeof fetch = fetch): Promise<
           failReason = res.ok ? undefined : res.reason;
           message = res.ok ? (job.dryRun ? 'Dry-run X reply simulated' : 'Replied on X') : res.message;
         } else if (job.action === 'SCAN_FEED') {
+          const tabId = await openOrUpdateTargetTab(targetUrl);
           const res = (await chrome.tabs.sendMessage(tabId, {
             type: 'SCAN_TWEETS',
             filters: config.filters,

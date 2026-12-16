@@ -83,7 +83,7 @@ describe('LinkedIn adapter & desktop bridge poller', () => {
       tabs: {
         query: async () => [{ id: 12, status: 'complete' }],
         update: async () => ({ id: 12, status: 'complete' }),
-        get: async () => ({ id: 12, status: 'complete' }),
+        get: async () => ({ id: 12, status: 'complete', url: 'https://www.linkedin.com/feed/' }),
         sendMessage: async (_tabId: number, msg: { type: string }) => {
           if (msg.type === 'SCAN_TWEETS' || msg.type === 'LI_SCAN_FEED') {
             return { ok: true, tweets: [{ tweetId: '1', text: 'hi' }] };

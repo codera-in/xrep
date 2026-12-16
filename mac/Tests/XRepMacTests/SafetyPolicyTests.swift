@@ -69,7 +69,7 @@ struct SafetyPolicyTests {
 struct SafetyStoreTests {
     private func makeStore() -> AppStateStore {
         let tmp = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
-        return AppStateStore(baseDir: tmp)
+        return AppStateStore(baseDir: tmp, secrets: MemorySecretStore())
     }
 
     private func enqueueJob(_ store: AppStateStore) -> String {

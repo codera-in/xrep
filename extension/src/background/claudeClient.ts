@@ -1,19 +1,35 @@
+import { bridgeUrlFor } from '../shared/bridge';
 import type { ExtensionConfig, PostDriver, PostFormat, PostSlot, TweetCandidate } from '../shared/types';
 import type { PostIntent } from './jevClient';
 
-const ANTHROPIC_API_URL = 'https://api.anthropic.com/v1/messages';
-const ANTHROPIC_VERSION = '2023-06-01';
+/** Claude calls go through the Mac app's bridge, which adds the key from the Keychain. */
+function claudeUrl(config: Pick<ExtensionConfig, 'productPosts'>): string {
+  return `${bridgeUrlFor(config)}/claude/messages`;
+}
+
+/** Replies post as the owner, so they may never invent experience the owner does not have. */
+export const HONESTY_RULE =
+  'Never claim or imply first-hand experience the user does not have: no "works crazy well", "in my experience", "we did", "i tried", and no confident verdicts on tactics, tools, channels or results that are not in their experience. Opinions must come from what they have actually done; otherwise stay curious and modest. Never invent facts about the user or their products: no customers, users, support stories, numbers, revenue, launches or events that are not written in their experience above. A product may be named and described only as the experience describes it.';
+
+import { NATURAL_STYLE_RULE } from '../shared/replyStyle';
+export { NATURAL_STYLE_RULE };
+
+/** Comments that call out automation or are hostile get no reply: answering proves their point. */
+export const HOSTILE_SKIP_RULE =
+  'If the comment is hostile, mocking, insulting, calls the user a bot or AI, complains about automated or AI replies, or is spam, output ONLY the exact word: SKIP';
+
+/** On connection posts the owner's products get named, with their sites, so people can find them. */
+export const PRODUCTS_RULE =
+  'Name the products listed in the user\'s experience, each with its site written plainly as text (like example.com, no https:// and no other links), and only those products.';
 
 export function buildSystemPrompt(
   config: Pick<ExtensionConfig, 'personaPrompt' | 'userBio' | 'niches'>,
 ): string {
   const parts: string[] = [config.personaPrompt.trim()];
 
-  if (config.userBio.trim()) {
-    parts.push(
-      `About the user (use ONLY when relevant, especially on networking / "let's connect" / "what are you building" posts):\n${config.userBio.trim()}`,
-    );
-  }
+  parts.push(
+    `What the user has actually done and knows (the ONLY experience a reply may draw on):\n${config.userBio.trim() || '(nothing given; claim no experience at all)'}`,
+  );
 
   const nicheList = config.niches.length > 0 ? config.niches.join(', ') : 'tech, startups, coding, build in public';
 
@@ -21,23 +37,25 @@ export function buildSystemPrompt(
     `Relevance & Reply Rules:
 1. First check if the post is genuinely about tech, software, AI, startups, SaaS, indie hacking, building in public, or builders connecting. Target niches: ${nicheList}.
 2. If the post is not in English, or is off-topic (e.g., politics, poetry, random PDFs, crypto spam, sports, or lacks enough context to reply meaningfully), output ONLY the exact word: SKIP
-3. If the post is a connection request, networking prompt, "let's connect", "drop your project", or "who's building what" post: write a warm, personalized intro mentioning what you're building / where you're from based on the user's bio above.
-4. If the post is a regular relevant update, insight, opinion, or question: reply directly and specifically to the substance of the post. Do NOT force a self-intro or self-promotion if it doesn't fit naturally.
-5. Always write ONLY in English, in all lowercase, include 1-2 varied emojis (avoid repeating the same emoji), vary your sentence openings (never use "ngl" or "tbh"), and occasionally include 1 small natural typo.
-6. Keep the reply very short and punchy (1 sentence, max 140 characters). Output ONLY the reply text (or SKIP) with no surrounding quotes or preamble.`,
+3. If the post is a connection request, networking prompt, "let's connect", "drop your project", or "who's building what" post: write a warm, personalized intro mentioning what you're building / where you're from based on the user's experience above. ${PRODUCTS_RULE}
+4. If the post is a regular relevant update, insight, opinion, or question: reply only if the user can genuinely relate to it from the experience above, and reply to the substance of the post. Do NOT force a self-intro or self-promotion.
+5. ${HONESTY_RULE}
+6. If the post is mainly about something outside the user's experience (a tactic, channel, tool, market or result they have not worked with), output ONLY the exact word: SKIP. Do not cover the gap with a confident opinion or a question tacked onto one.
+7. Always write ONLY in English, in all lowercase, never use "ngl" or "tbh", and occasionally include 1 small natural typo. ${NATURAL_STYLE_RULE}
+8. Keep the reply very short and punchy (1 sentence, max 140 characters). Output ONLY the reply text (or SKIP) with no surrounding quotes or preamble.`,
   );
 
   return parts.join('\n\n');
 }
 
 export async function generateReply(
-  config: Pick<ExtensionConfig, 'anthropicApiKey' | 'claudeModel' | 'personaPrompt' | 'userBio' | 'niches'>,
+  config: Pick<ExtensionConfig, 'anthropicKeySaved' | 'productPosts' | 'claudeModel' | 'personaPrompt' | 'userBio' | 'niches'>,
   tweet: Pick<TweetCandidate, 'authorHandle' | 'authorName' | 'text'>,
   fetchFn: typeof fetch = fetch,
   detectedIntent?: PostIntent,
   viralityScore?: number,
 ): Promise<string | null> {
-  if (!config.anthropicApiKey.trim()) {
+  if (!config.anthropicKeySaved) {
     throw new Error('Anthropic API key is not configured.');
   }
 
@@ -45,17 +63,14 @@ export async function generateReply(
   const intentHint = detectedIntent ? `\nDetected post intent: ${detectedIntent}.` : '';
   const funHint =
     typeof viralityScore === 'number' && viralityScore >= 2
-      ? `\nThis post has high virality potential (${viralityScore}/3) — make the reply extra witty, playful, and punchy!`
+      ? `\nThis post has high virality potential (${viralityScore}/3) — keep the reply playful and punchy, but never at the cost of honesty.`
       : '\nKeep the tone light and a little fun.';
   const userMessage = `Post by ${tweet.authorName || tweet.authorHandle} (@${tweet.authorHandle}):\n"${tweet.text}"${intentHint}${funHint}\n\nWrite a natural reply:`;
 
-  const response = await fetchFn(ANTHROPIC_API_URL, {
+  const response = await fetchFn(claudeUrl(config), {
     method: 'POST',
     headers: {
       'content-type': 'application/json',
-      'x-api-key': config.anthropicApiKey.trim(),
-      'anthropic-version': ANTHROPIC_VERSION,
-      'anthropic-dangerous-direct-browser-access': 'true',
     },
     body: JSON.stringify({
       model: config.claudeModel || 'claude-haiku-4-5',
@@ -94,28 +109,25 @@ export async function generateReply(
 }
 
 export async function generateDailyPostVariation(
-  config: Pick<ExtensionConfig, 'anthropicApiKey' | 'claudeModel'>,
+  config: Pick<ExtensionConfig, 'anthropicKeySaved' | 'productPosts' | 'claudeModel'>,
   template: string,
   fetchFn: typeof fetch = fetch,
 ): Promise<string> {
-  if (!config.anthropicApiKey.trim()) {
+  if (!config.anthropicKeySaved) {
     return template;
   }
 
-  const response = await fetchFn(ANTHROPIC_API_URL, {
+  const response = await fetchFn(claudeUrl(config), {
     method: 'POST',
     headers: {
       'content-type': 'application/json',
-      'x-api-key': config.anthropicApiKey.trim(),
-      'anthropic-version': ANTHROPIC_VERSION,
-      'anthropic-dangerous-direct-browser-access': 'true',
     },
     body: JSON.stringify({
       model: config.claudeModel || 'claude-haiku-4-5',
       max_tokens: 120,
       temperature: 0.9,
       system:
-        'You rewrite a short X (Twitter) networking check-in post so it keeps the exact same meaning and friendly energy while changing phrasing slightly each day so X does not flag it as duplicate spam. Keep it under 220 characters, 1-2 lines, and output ONLY the post text with no quotes.',
+        'You rewrite a short X (Twitter) networking check-in post so it keeps the exact same meaning and friendly energy while changing phrasing slightly each day so X does not flag it as duplicate spam. Never ask readers to like, reply, comment, follow, connect, repost or copy a link (X labels any such ask as engagement bait), and use no hashtags. Keep it under 220 characters, 1-2 lines, and output ONLY the post text with no quotes.',
       messages: [
         {
           role: 'user',
@@ -138,22 +150,19 @@ export async function generateDailyPostVariation(
 }
 
 export async function generateMentionReply(
-  config: Pick<ExtensionConfig, 'anthropicApiKey' | 'claudeModel' | 'userBio'>,
+  config: Pick<ExtensionConfig, 'anthropicKeySaved' | 'productPosts' | 'claudeModel' | 'userBio'>,
   tweet: Pick<TweetCandidate, 'authorHandle' | 'authorName' | 'text'>,
   fetchFn: typeof fetch = fetch,
-): Promise<string> {
-  if (!config.anthropicApiKey.trim()) {
+): Promise<string | null> {
+  if (!config.anthropicKeySaved) {
     throw new Error('Anthropic API key is not configured.');
   }
 
   const bioPart = config.userBio.trim() ? `\nAbout you: ${config.userBio.trim()}` : '';
-  const response = await fetchFn(ANTHROPIC_API_URL, {
+  const response = await fetchFn(claudeUrl(config), {
     method: 'POST',
     headers: {
       'content-type': 'application/json',
-      'x-api-key': config.anthropicApiKey.trim(),
-      'anthropic-version': ANTHROPIC_VERSION,
-      'anthropic-dangerous-direct-browser-access': 'true',
     },
     body: JSON.stringify({
       model: config.claudeModel || 'claude-haiku-4-5',
@@ -161,9 +170,11 @@ export async function generateMentionReply(
       temperature: 0.85,
       system: `You are replying back to someone who commented on or mentioned you on X (Twitter).${bioPart}
 Rules:
-- Reply warmly and naturally in English, all lowercase, 1 short sentence (max 140 chars).
-- Include 1-2 varied emojis.
-- If they introduced themselves or asked to connect / what you're building, acknowledge them and briefly share what you're building.
+- ${HOSTILE_SKIP_RULE}
+- Otherwise reply warmly and naturally in English, all lowercase, 1 short sentence (max 140 chars).
+- ${NATURAL_STYLE_RULE}
+- If they introduced themselves or asked to connect / what you're building, acknowledge them and briefly share what you're building. ${PRODUCTS_RULE}
+- ${HONESTY_RULE}
 - Output ONLY the reply text with no quotes.`,
       messages: [
         {
@@ -185,22 +196,20 @@ Rules:
   const raw = data.content?.find((c) => c.type === 'text')?.text?.trim() ?? '';
   const cleaned = raw.replace(/^["']|["']$/g, '').trim().toLowerCase();
   if (!cleaned) throw new Error('Claude API returned an empty mention reply.');
+  if (cleaned.replace(/[^a-z]/g, '') === 'skip') return null;
   return cleaned.length > 260 ? cleaned.slice(0, 257).trimEnd() + '...' : cleaned;
 }
 
 export async function testApiKey(
-  apiKey: string,
+  config: Pick<ExtensionConfig, 'productPosts'>,
   model: string,
   fetchFn: typeof fetch = fetch,
 ): Promise<{ ok: boolean; message: string }> {
   try {
-    const response = await fetchFn(ANTHROPIC_API_URL, {
+    const response = await fetchFn(claudeUrl(config), {
       method: 'POST',
       headers: {
         'content-type': 'application/json',
-        'x-api-key': apiKey.trim(),
-        'anthropic-version': ANTHROPIC_VERSION,
-        'anthropic-dangerous-direct-browser-access': 'true',
       },
       body: JSON.stringify({
         model: model || 'claude-haiku-4-5',
@@ -263,22 +272,19 @@ export const POST_FORMAT_META: Record<
 };
 
 export async function callAnthropicText(
-  config: Pick<ExtensionConfig, 'anthropicApiKey' | 'claudeModel'>,
+  config: Pick<ExtensionConfig, 'anthropicKeySaved' | 'productPosts' | 'claudeModel'>,
   systemPrompt: string,
   userPrompt: string,
   maxTokens = 800,
   fetchFn: typeof fetch = fetch,
 ): Promise<string> {
-  if (!config.anthropicApiKey.trim()) {
+  if (!config.anthropicKeySaved) {
     throw new Error('Missing Anthropic API key.');
   }
-  const response = await fetchFn(ANTHROPIC_API_URL, {
+  const response = await fetchFn(claudeUrl(config), {
     method: 'POST',
     headers: {
       'content-type': 'application/json',
-      'x-api-key': config.anthropicApiKey.trim(),
-      'anthropic-version': ANTHROPIC_VERSION,
-      'anthropic-dangerous-direct-browser-access': 'true',
     },
     body: JSON.stringify({
       model: config.claudeModel || 'claude-haiku-4-5',

@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mac runner settings mock</title>
+<style>
+  :root { --bg:#f4f5f7; --card:#ffffff; --ink:#14161a; --muted:#6b7280; --line:#e2e4e9; --accent:#2563eb; --accent-ink:#ffffff; --soft:#eef3ff; --new:#16a34a; --off:#9ca3af; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) { --bg:#0f1115; --card:#181b21; --ink:#e8eaee; --muted:#9aa3b2; --line:#2a2f38; --accent:#60a5fa; --accent-ink:#0b1220; --soft:#1b2333; --new:#4ade80; --off:#5b6472; }
+  }
+  :root[data-theme="dark"] { --bg:#0f1115; --card:#181b21; --ink:#e8eaee; --muted:#9aa3b2; --line:#2a2f38; --accent:#60a5fa; --accent-ink:#0b1220; --soft:#1b2333; --new:#4ade80; --off:#5b6472; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:14px/1.45 -apple-system, system-ui, sans-serif; }
+  main { padding:16px; max-width:1100px; margin:0 auto; }
+  h1 { font-size:18px; margin:0 0 4px; }
+  h2 { font-size:14px; margin:18px 0 8px; }
+  .lede { color:var(--muted); margin:0 0 16px; }
+  .grid { display:grid; gap:16px; grid-template-columns:1fr; }
+  @media (min-width: 900px) { .grid { grid-template-columns:1fr 1fr; } }
+  .panel { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px; }
+  .tag { display:inline-block; font-size:11px; font-weight:600; text-transform:uppercase; letter-spacing:.04em; padding:3px 8px; border-radius:999px; background:var(--soft); color:var(--muted); margin-bottom:10px; }
+  .tag.new { background:var(--new); color:#fff; }
+  .sec { border:1px solid var(--line); border-radius:10px; padding:10px 12px; margin-top:10px; background:var(--bg); }
+  .sec h3 { font-size:13px; margin:0 0 4px; }
+  .sec .meta { font-size:12px; color:var(--muted); }
+  .field { display:flex; gap:8px; align-items:center; font-size:13px; margin-top:6px; flex-wrap:wrap; }
+  .input { border:1px solid var(--line); border-radius:8px; padding:6px 8px; background:var(--card); color:var(--muted); min-width:180px; }
+  .select { border:1px solid var(--line); border-radius:8px; padding:6px 8px; background:var(--card); color:var(--ink); }
+  .select.focus { border-color:var(--accent); }
+  button { font:inherit; font-size:13px; padding:6px 10px; border-radius:8px; border:1px solid var(--line); background:var(--card); color:var(--ink); }
+  button.primary { background:var(--accent); color:var(--accent-ink); border-color:transparent; }
+  .off { color:var(--off); }
+  .pill { font-size:11px; padding:2px 7px; border-radius:999px; background:var(--soft); color:var(--muted); }
+  .pill.new { background:var(--new); color:#fff; }
+  .ann { margin-top:8px; font-size:12px; color:var(--muted); }
+  .ann strong { color:var(--ink); }
+  .note { font-size:12px; color:var(--muted); border-top:1px dashed var(--line); padding-top:10px; margin-top:12px; }
+  .nav { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:10px; }
+  .nav span { font-size:12px; padding:4px 8px; border-radius:6px; background:var(--bg); border:1px solid var(--line); color:var(--muted); }
+  .nav span.on { background:var(--soft); color:var(--ink); border-color:var(--accent); font-weight:600; }
+  .q { font-size:13px; font-weight:600; margin:0 0 4px; }
+  @media (max-width: 380px) { main { padding:12px; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Settings move to the Mac app: before and after</h1>
+  <p class="lede">All XRep settings (API keys, Claude model, schedule, quotas, niches, persona, bio, reply rules) live in <b>XRep Studio on the Mac</b>. The Chrome extension keeps only a link to them and the on/off state it needs. Model names are shown without version numbers.</p>
+
+  <h2>1 · Before: extension Settings (as in the screenshot)</h2>
+  <section class="panel" aria-label="Before, extension settings">
+    <span class="tag">Before · Chrome extension</span>
+    <div class="nav">
+      <span class="on">API &amp; Schedule</span><span>Studio (6 Agents)</span><span>Niches, Bio &amp; Persona</span><span>Approval Queue (0)</span><span>Activity Logs</span><span>How to Use</span>
+    </div>
+    <div class="sec">
+      <h3>Claude Haiku API</h3>
+      <div class="field">Anthropic API Key <span class="input">sk-ant-…</span></div>
+      <div class="field">Claude Model <span class="select">Claude Haiku (Fast &amp; Cheap — Recommended)</span></div>
+    </div>
+    <div class="sec">
+      <h3>Posting Mode &amp; Tab Behavior</h3>
+      <div class="field">Operating Mode <span class="select">Auto-Post (sends replies automatically)</span></div>
+    </div>
+    <div class="sec">
+      <h3>Daily Quota, Pacing, Check-In, Mentions, Handshake, Product Posts, Hook Lab</h3>
+      <div class="meta">Eight more cards on the same page, each with its own schedule and caps.</div>
+    </div>
+    <div class="sec">
+      <h3>Followers &amp; Unfollowers</h3>
+      <div class="meta">Follower sync, follower counts and the X page watcher.</div>
+    </div>
+    <p class="ann">Settings are split across the extension and the Mac app today. Keys sit in extension storage, and the model name carries a version.</p>
+  </section>
+
+  <h2>2 · After: XRep Studio (Mac) settings</h2>
+  <section class="panel" aria-label="After, Mac settings">
+    <span class="tag new">After · XRep Studio</span>
+    <div class="nav">
+      <span class="on">API &amp; Schedule</span><span>Studio (6 Agents)</span><span>Niches, Bio &amp; Persona</span><span>Approval Queue (0)</span><span>Activity Logs</span><span>How to Use</span>
+    </div>
+    <p class="meta" style="font-size:12px;color:var(--muted);margin:0 0 6px">Same six tabs as the extension, so nothing is lost in the move.</p>
+
+    <div class="sec">
+      <h3>Keys &amp; Model <span class="pill">macOS Keychain</span></h3>
+      <div class="field">Anthropic API Key <span class="input">sk-ant-…</span> <button>Test connection</button></div>
+      <div class="field">Claude Model
+        <span class="select focus">Claude Haiku (Fast &amp; Cheap — Recommended)</span>
+      </div>
+      <div class="field">Options in the list: <span class="pill">Claude Haiku</span> <span class="pill">Claude Sonnet</span> <span class="pill">Claude Opus</span></div>
+      <div class="field">TypeSafe Jev Key <span class="input">ts_…</span> <button>Test connection</button></div>
+      <div class="meta">Usage today: Anthropic tokens and Jev evaluations, shown here.</div>
+    </div>
+
+    <div class="sec">
+      <h3>Schedule &amp; Quotas</h3>
+      <div class="meta">Auto-replies paused · Next run: paused · Today 0 / 78 · Handshake 0 / 15 · Mentions 0 / 20 · Follow-backs 0 / 12</div>
+      <div class="field">Daily reply cap per account <span class="select">X · Personal: 30</span> <span class="select">LinkedIn · Personal: 5</span></div>
+    </div>
+
+    <div class="sec">
+      <h3>Posting Mode</h3>
+      <div class="field">Mode <span class="select">Auto-Post (sends replies automatically)</span></div>
+      <div class="field"><span class="off">Reply drafter: types drafts, owner sends. Drafter settings live in the Reply Rules section.</span></div>
+    </div>
+
+    <div class="sec">
+      <h3>Reply Rules <span class="pill new">Reply drafter</span></h3>
+      <div class="field">Auto-draft when I open a reply <span class="select">On</span></div>
+      <div class="field">Drafts use <span class="select">Keys &amp; Model (above)</span></div>
+    </div>
+
+    <div class="sec">
+      <h3>Niches, Bio &amp; Persona</h3>
+      <div class="meta">Niches, discovery source, bio and reply persona move here from the extension.</div>
+    </div>
+
+    <div class="sec">
+      <h3>Followers &amp; Analytics <span class="pill">Off</span></h3>
+      <div class="meta off">Follower counts, follower sync and post analytics are paused. Turn on in this section later.</div>
+    </div>
+
+    <div class="sec">
+      <h3>Chrome Extension <span class="pill new">Connected</span></h3>
+      <div class="meta">The extension reads these settings from this app on 127.0.0.1:4789. Nothing is stored in the extension.</div>
+    </div>
+
+    <div class="sec">
+      <h3>Studio (6 Agents) · Hook Lab &amp; X Content Matrix</h3>
+      <div class="field">Idea or angle <span class="input">e.g. Why passive GraphQL interception beats DOM scraping</span></div>
+      <div class="field">Target format <span class="select">Breakdown / Thread (Bookmarks + Follows)</span></div>
+      <div class="field"><button class="primary">Generate 10 hooks</button> <span class="pill">Pull context from Git &amp; Claude sessions + product briefs</span></div>
+      <div class="meta" style="margin-top:8px">Agents: Researcher (morning) · Post-Mortem (morning) · News Radar (all day) · Hook Lab (on demand) · Lunch · 22:00. Each shows its last run and a Run button.</div>
+    </div>
+
+    <div class="sec">
+      <h3>Approval Queue (0)</h3>
+      <div class="meta">Drafts waiting for your review. Edit, schedule or discard them here.</div>
+    </div>
+
+    <div class="sec">
+      <h3>Activity Logs</h3>
+      <div class="meta">Run history, reply drafter events (typed, refused, capped) and bridge status.</div>
+    </div>
+
+    <div class="sec">
+      <h3>How to Use</h3>
+      <div class="meta">The setup guide, moved from the extension's Settings.</div>
+    </div>
+
+    <p class="ann"><strong>Model names:</strong> Claude Haiku, Claude Sonnet, Claude Opus. No version numbers are shown. The model ID sent to the API still names a version internally, and that is updated in code, not in the list.</p>
+    <div class="note">The extension options page keeps one line: "Settings are in XRep Studio on your Mac," with a button to open the app.</div>
+  </section>
+
+  <div class="panel" style="margin-top:16px">
+    <p class="q">Decisions for approval</p>
+    <p class="ann" style="margin:6px 0 0">
+      1. Every setting moves to the Mac app. The extension keeps no keys and no schedule of its own.<br>
+      2. The Anthropic key is stored in the macOS Keychain, not in the extension's storage.<br>
+      3. Model labels drop version numbers: Claude Haiku, Claude Sonnet, Claude Opus.<br>
+      3a. All six extension tabs move to the Mac app: API &amp; Schedule, Studio (6 Agents), Niches/Bio/Persona, Approval Queue, Activity Logs, How to Use.<br>
+      4. Followers and analytics stay off and appear as one paused section, as in the code change from earlier.<br>
+      5. Open question: should the extension's reply drafter keep using the Anthropic key from the Mac app (recommended), or keep its own key?
+    </p>
+  </div>
+</main>
+</body>
+</html>

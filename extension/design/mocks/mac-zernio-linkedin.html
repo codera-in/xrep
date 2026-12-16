@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Zernio LinkedIn mock</title>
+<style>
+  :root { --bg:#f6f8fa; --panel:#fff; --line:#d0d7de; --text:#1f2328; --muted:#656d76; --blue:#2563eb; --green:#1a7f37; --amber:#9a6700; --red:#cf222e; --field:#f6f8fa; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --bg:#0d1117; --panel:#161b22; --line:#30363d; --text:#e6edf3; --muted:#8b949e; --blue:#3b82f6; --green:#3fb950; --amber:#d29922; --red:#f85149; --field:#0d1117; } }
+  :root[data-theme="dark"] { --bg:#0d1117; --panel:#161b22; --line:#30363d; --text:#e6edf3; --muted:#8b949e; --blue:#3b82f6; --green:#3fb950; --amber:#d29922; --red:#f85149; --field:#0d1117; }
+  body { margin:0; background:var(--bg); color:var(--text); font:14px/1.45 -apple-system, system-ui, sans-serif; }
+  .wrap { max-width:980px; margin:0 auto; padding:16px; display:grid; gap:22px; }
+  h1 { font-size:18px; margin:0; } h2 { font-size:15px; margin:0 0 8px; } h3 { font-size:13px; margin:0 0 6px; color:var(--muted); font-weight:600; }
+  .label { font-size:11px; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); margin-bottom:6px; }
+  .muted { color:var(--muted); font-size:12px; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:12px; display:grid; gap:8px; }
+  .compare { display:grid; gap:14px; grid-template-columns:1fr; }
+  @media (min-width:820px) { .compare { grid-template-columns:1fr 1fr; } }
+  .field { border:1px solid var(--line); background:var(--field); border-radius:6px; padding:6px 8px; color:var(--muted); font-size:13px; }
+  .btns { display:flex; gap:6px; flex-wrap:wrap; }
+  .btn { border:1px solid var(--line); background:transparent; color:var(--text); border-radius:6px; padding:3px 10px; font:inherit; font-size:12px; }
+  .btn.primary { background:var(--blue); border-color:var(--blue); color:#fff; }
+  .ok { color:var(--green); } .warn { color:var(--amber); } .bad { color:var(--red); }
+  .new { outline:2px dashed var(--blue); outline-offset:3px; border-radius:6px; }
+  .pill { font-size:11px; font-weight:600; padding:1px 8px; border-radius:999px; background:rgba(37,99,235,.18); }
+  .post { border:1px solid var(--line); border-radius:6px; padding:8px; font-size:13px; background:var(--field); }
+  .foot { display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; font-size:12px; }
+  .row { display:grid; grid-template-columns:auto 1fr auto; gap:4px 10px; align-items:center; padding:7px 0; border-top:1px solid var(--line); font-size:13px; }
+  .row:first-of-type { border-top:0; }
+  .acct { font-weight:600; font-size:12px; white-space:nowrap; }
+  .text { color:var(--muted); font-size:12px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0; }
+  .st { font-weight:600; font-size:12px; white-space:nowrap; text-align:right; }
+  .why { grid-column:2 / 4; font-size:12px; }
+  ul { margin:4px 0 0; padding-left:18px; font-size:13px; } li { margin:3px 0; }
+  a { color:var(--blue); text-decoration:none; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div>
+    <h1>Approved LinkedIn posts go out through Zernio</h1>
+    <div class="muted">XRep Studio. Dashed outline = new or changed. Same flow as X: Approve → scheduled on Zernio → posted ↗.</div>
+  </div>
+
+  <div>
+    <div class="label">1 · Settings → Keys &amp; folders</div>
+    <div class="compare">
+      <div><h3>Before</h3><div class="card">
+        <div class="field">Zernio API key (posts approved X drafts)</div>
+        <div class="btns"><button class="btn">Save Zernio Key</button><button class="btn">Test Zernio Key</button></div>
+        <div class="muted ok">Connected · posts as @imsedhu</div>
+      </div></div>
+      <div><h3>After</h3><div class="card">
+        <div class="field new">Zernio API key (posts approved X and LinkedIn drafts)</div>
+        <div class="btns"><button class="btn">Save Zernio Key</button><button class="btn">Test Zernio Key</button></div>
+        <div class="muted ok new">Connected · X @imsedhu · LinkedIn Sedhuraja Nallayan</div>
+        <div class="muted new">LinkedIn company page: not connected in Zernio, so its drafts stay Copy &amp; Open.</div>
+      </div></div>
+    </div>
+  </div>
+
+  <div>
+    <div class="label">2 · Review &amp; Send → a LinkedIn personal draft</div>
+    <div class="compare">
+      <div><h3>Before</h3><div class="card">
+        <div><span class="pill">LinkedIn · Personal</span> <b>why I stopped charging monthly</b></div>
+        <div class="post">officekit started as a subscription idea. then I asked why a launcher and clipboard manager should cost you every month…</div>
+        <div class="foot"><span class="muted">412 chars · LinkedIn: you post it yourself</span>
+          <span class="btns"><button class="btn">Discard</button><button class="btn primary">Copy &amp; Open LinkedIn</button></span></div>
+      </div></div>
+      <div><h3>After</h3><div class="card">
+        <div><span class="pill">LinkedIn · Personal</span> <b>why I stopped charging monthly</b></div>
+        <div class="post">officekit started as a subscription idea. then I asked why a launcher and clipboard manager should cost you every month…</div>
+        <div class="foot"><span class="muted new">412 chars · posts at 9:30 AM</span>
+          <span class="btns"><button class="btn">Discard</button><button class="btn">Copy &amp; Open</button><button class="btn primary new">Approve</button></span></div>
+        <div class="foot"><span class="ok new">After Approve: Scheduled on Zernio · 9:30 AM</span><button class="btn">Undo Approve</button></div>
+      </div></div>
+    </div>
+  </div>
+
+  <div>
+    <div class="label">3 · A LinkedIn company page draft (unchanged until the page is connected in Zernio)</div>
+    <div class="card">
+      <div><span class="pill">LinkedIn · Company page</span> <b>what shipped this week</b></div>
+      <div class="foot"><span class="muted">LinkedIn: you post it yourself</span>
+        <span class="btns"><button class="btn">Discard</button><button class="btn primary">Copy &amp; Open LinkedIn</button></span></div>
+    </div>
+  </div>
+
+  <div>
+    <div class="label">4 · Sent list</div>
+    <div class="card">
+      <div class="row"><span class="acct new">LinkedIn · Personal</span><span class="text">why I stopped charging monthly…</span><span class="st warn">scheduled 9:30 AM</span><span class="why muted">via Zernio</span></div>
+      <div class="row"><span class="acct">X · Personal</span><span class="text">shipping stuff publicly means you can't hide…</span><span class="st ok">posted <a href="#">↗</a></span><span class="why muted">via Zernio · 9:02 AM</span></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>How it behaves</h2>
+    <ul>
+      <li>Approve shows on a LinkedIn draft only when a Zernio key is saved and Zernio has that LinkedIn profile connected. Copy &amp; Open stays as a manual fallback.</li>
+      <li>Your own posts only. Comments on other people's LinkedIn posts are not sent through Zernio.</li>
+      <li>Retry, Discard, Undo Approve and the ↗ link work exactly as for X. XRep Studio's pause still blocks Approve.</li>
+      <li>To post as the company page later: connect it in Zernio, then click Test Zernio Key. Its drafts switch to Approve on their own.</li>
+    </ul>
+  </div>
+</div>
+</body>
+</html>

@@ -2,7 +2,7 @@ import Foundation
 import Security
 
 public enum KeychainStore {
-    private static let service = "com.xrep.mac.secrets"
+    private static let service = "in.codera.xrepmac.secrets"
 
     public static func save(key: String, value: String) {
         let data = Data(value.utf8)

@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sent list retry mock</title>
+<style>
+  :root { --bg:#f6f8fa; --panel:#fff; --line:#d0d7de; --text:#1f2328; --muted:#656d76; --blue:#2563eb; --green:#1a7f37; --amber:#9a6700; --red:#cf222e; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --bg:#0d1117; --panel:#161b22; --line:#30363d; --text:#e6edf3; --muted:#8b949e; --blue:#3b82f6; --green:#3fb950; --amber:#d29922; --red:#f85149; } }
+  :root[data-theme="dark"] { --bg:#0d1117; --panel:#161b22; --line:#30363d; --text:#e6edf3; --muted:#8b949e; --blue:#3b82f6; --green:#3fb950; --amber:#d29922; --red:#f85149; }
+  body { margin:0; background:var(--bg); color:var(--text); font:14px/1.45 -apple-system, system-ui, sans-serif; }
+  .wrap { max-width:960px; margin:0 auto; padding:16px; display:grid; gap:18px; }
+  .label { font-size:11px; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); margin-bottom:6px; }
+  h1 { font-size:18px; margin:0; } h2 { font-size:15px; margin:0 0 8px; }
+  .muted { color:var(--muted); font-size:12px; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:12px; }
+  .row { display:grid; grid-template-columns:auto 1fr auto; gap:4px 10px; align-items:center; padding:8px 0; border-top:1px solid var(--line); font-size:13px; }
+  .row:first-of-type { border-top:0; }
+  .acct { font-weight:600; font-size:12px; white-space:nowrap; }
+  .text { color:var(--muted); font-size:12px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0; }
+  .st { font-weight:600; font-size:12px; text-align:right; white-space:nowrap; }
+  .ok { color:var(--green); } .warn { color:var(--amber); } .bad { color:var(--red); }
+  .why { grid-column:2 / 4; font-size:12px; color:var(--red); }
+  .actions { grid-column:2 / 4; display:flex; gap:6px; justify-content:flex-end; }
+  .btn { border:1px solid var(--line); background:transparent; color:var(--text); border-radius:6px; padding:3px 10px; font:inherit; font-size:12px; }
+  .btn.primary { background:var(--blue); border-color:var(--blue); color:#fff; }
+  .new { outline:2px dashed var(--blue); outline-offset:2px; border-radius:4px; }
+  .compare { display:grid; gap:14px; grid-template-columns:1fr; }
+  @media (min-width:820px) { .compare { grid-template-columns:1fr 1fr; } }
+  ul { margin:6px 0 0; padding-left:18px; font-size:13px; } li { margin:3px 0; }
+  .panel { font-size:12px; } .panel div { padding:2px 0; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div>
+    <h1>Re-send failed X posts</h1>
+    <div class="muted">XRep Studio → Queue → "Sent to the extension", and the side panel's XRepMac Desktop card. Dashed outline = new.</div>
+  </div>
+
+  <div class="compare">
+    <section>
+      <div class="label">Before</div>
+      <div class="card">
+        <h2>Sent to the extension (3)</h2>
+        <div class="row"><span class="acct">X · Personal</span><span class="text">one-time purchase vs subscription trap…</span><span class="st bad">failed</span></div>
+        <div class="row"><span class="acct">X · Personal</span><span class="text">the hardest part of building isn't the code—it's deciding what actuall</span><span class="st ok">completed</span></div>
+        <div class="row"><span class="acct">X · Personal</span><span class="text">shipping stuff publicly means you can't hide behind polished narrative</span><span class="st bad">failed</span></div>
+      </div>
+    </section>
+
+    <section>
+      <div class="label">After</div>
+      <div class="card">
+        <h2>Sent to the extension (3)</h2>
+        <div class="row">
+          <span class="acct">X · Personal</span><span class="text">one-time purchase vs subscription trap…</span><span class="st bad">failed</span>
+          <span class="why new">Content script timed out on PUBLISH_POST · 10:45 AM</span>
+          <span class="actions new"><button class="btn">Discard</button><button class="btn primary">Retry</button></span>
+        </div>
+        <div class="row"><span class="acct">X · Personal</span><span class="text">the hardest part of building isn't the code—it's deciding what actuall</span><span class="st ok">completed</span></div>
+        <div class="row">
+          <span class="acct">X · Personal</span><span class="text">shipping stuff publicly means you can't hide behind polished narrative</span><span class="st bad">failed</span>
+          <span class="why new">Content script timed out on PUBLISH_POST · 10:43 AM</span>
+          <span class="actions new"><button class="btn">Discard</button><button class="btn primary">Retry</button></span>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <div class="compare">
+    <section>
+      <div class="label">Side panel · before</div>
+      <div class="card panel">
+        <div>X · Personal · PUBLISH_POST · <span class="bad">err</span></div>
+        <div>X · Personal · PUBLISH_POST · <span class="ok">ok</span></div>
+        <div>X · Personal · PUBLISH_POST · <span class="bad">err</span></div>
+      </div>
+    </section>
+    <section>
+      <div class="label">Side panel · after</div>
+      <div class="card panel">
+        <div>X · Personal · PUBLISH_POST · <span class="bad">err</span> <span class="new muted">· timed out · 10:45</span></div>
+        <div>X · Personal · PUBLISH_POST · <span class="ok">ok</span> <span class="new muted">· 10:43</span></div>
+        <div>X · Personal · PUBLISH_POST · <span class="bad">err</span> <span class="new muted">· timed out · 10:43</span></div>
+      </div>
+    </section>
+  </div>
+
+  <div class="card">
+    <h2>How it behaves</h2>
+    <ul>
+      <li><b>Retry</b> puts the post back as pending. XRep posts it within a minute, in the current mode (Live or Dry Run).</li>
+      <li><b>Discard</b> removes it from the list. Nothing is posted.</li>
+      <li>Only <b>failed</b> rows get the buttons. A <b>dispatched</b> row stuck for over 15 minutes counts as failed ("XRep stopped before reporting back") and gets them too. Nothing retries by itself, so a post can never go out twice without your click.</li>
+      <li>The red line is the reason XRep sent back, which today you only see in Debug Logs.</li>
+    </ul>
+  </div>
+</div>
+</body>
+</html>

@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Keys, compact</title>
+<style>
+:root{--bg:#1e1e1e;--panel:#262626;--line:#3a3a3a;--text:#e8e8e8;--muted:#9a9a9a;--green:#3fb950;--red:#f85149;--orange:#d29922;--accent:#3b82f6}
+body{margin:0;background:var(--bg);color:var(--text);font:13px -apple-system,system-ui,sans-serif;padding:16px}
+h1{font-size:16px;margin:0 0 4px} p.note{color:var(--muted);margin:0 0 16px}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:20px}
+.card{background:var(--panel);border-radius:10px;padding:14px}
+h2{font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);margin:0 0 10px}
+.row{display:grid;grid-template-columns:110px 1fr auto;gap:8px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
+.row:first-of-type{border-top:0}
+.name{font-weight:600}
+.status{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ok{color:var(--green)} .bad{color:var(--red)} .warn{color:var(--orange)}
+.btns{display:flex;gap:6px}
+button{background:#3a3a3a;color:var(--text);border:0;border-radius:6px;padding:4px 10px;font-size:12px}
+button.link{background:none;color:var(--accent);padding:4px 2px}
+button.primary{background:var(--accent)}
+.edit{grid-column:1/-1;display:flex;gap:6px}
+.edit input{flex:1;background:#111;border:1px solid var(--line);border-radius:6px;color:var(--text);padding:5px 8px}
+.old .f{background:#111;border-radius:6px;height:24px;margin:6px 0}
+.old .b{display:flex;gap:6px;align-items:center;margin-bottom:10px}
+.old .b span{margin-left:auto;font-size:11px;color:var(--muted)}
+.dim{opacity:.45}
+ul{color:var(--muted);margin:8px 0 0 18px;padding:0}
+</style></head><body>
+<h1>Settings → Keys &amp; folders</h1>
+<p class="note">Before: every key has an open field and a Save button, even once saved. After: one line per service; the field only opens when you add or change a key.</p>
+<div class="cols">
+<div class="card old"><h2>Before</h2>
+  <div>Anthropic API key</div><div class="f"></div><div class="b"><button class="dim">Save Anthropic Key</button><button>Test Anthropic Key</button><span>Saved in Keychain</span></div>
+  <div>TypeSafe Jev key</div><div class="f"></div><div class="b"><button class="dim">Save Jev Key</button><button>Test Jev Key</button><span>Saved in Keychain</span></div>
+  <div>Zernio key for X</div><div class="f"></div><div class="b"><button class="dim">Save X Key</button><button>Test X Key</button><span>Saved in Keychain</span></div>
+  <div>Zernio key for LinkedIn</div><div class="f"></div><div class="b"><button class="dim">Save LinkedIn Key</button><button>Test LinkedIn Key</button><span>Saved in Keychain</span></div>
+  <div>Monid API key</div><div class="f"></div><div class="b"><button class="dim">Save Monid Key</button><button>Test Monid Key</button><span>Saved in Keychain</span></div>
+  <div style="color:var(--green);font-size:11px">Connected · Monid as sedhu · Balance $0.13</div>
+  <div style="margin-top:8px">Exa API key …</div>
+</div>
+<div class="card"><h2>After</h2>
+  <div class="row"><span class="name">Anthropic</span><span class="status ok">✓ Works · balance at console.anthropic.com</span><span class="btns"><button>Test</button><button class="link">Change</button></span></div>
+  <div class="row"><span class="name">Jev</span><span class="status ok">✓ Saved</span><span class="btns"><button>Test</button><button class="link">Change</button></span></div>
+  <div class="row"><span class="name">Zernio · X</span><span class="status ok">✓ @imsedhu · $12.34</span><span class="btns"><button>Test</button><button class="link">Change</button></span></div>
+  <div class="row"><span class="name">Zernio · LinkedIn</span><span class="status ok">✓ Sedhuraja · EasyDP</span><span class="btns"><button>Test</button><button class="link">Change</button></span></div>
+  <div class="row"><span class="name">Monid</span><span class="status warn">✓ sedhu · $0.13 · low</span><span class="btns"><button>Test</button><button class="link">Change</button></span></div>
+  <div class="row"><span class="name">Exa</span><span class="status">Not set</span><span class="btns"><button class="primary">Add key</button></span>
+    <div class="edit"><input placeholder="Paste Exa key"><button class="primary">Save &amp; test</button><button class="link">Cancel</button></div></div>
+  <ul>
+    <li>Each line is tested when Settings opens (free checks only; Exa and Anthropic cost a fraction of a cent, so they test only on click).</li>
+    <li>Change / Add key opens the field just for that line; Save also tests it.</li>
+    <li>A balance under $1 turns orange.</li>
+  </ul>
+</div>
+</div>
+</body></html>

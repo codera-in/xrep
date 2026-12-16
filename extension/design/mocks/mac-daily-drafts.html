@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Daily Drafts</title>
+<style>
+  :root { --bg:#f4f5f7; --card:#ffffff; --ink:#14161a; --muted:#6b7280; --line:#e2e4e9; --accent:#2563eb; --accent-ink:#ffffff; --x:#dbe7ff; --li:#e4e0ff; --field:#ffffff; --ok:#16a34a; --gone:#dc2626; --gone-bg:#fdecec; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) { --bg:#0f1115; --card:#1c1f25; --ink:#e8eaee; --muted:#9aa3b2; --line:#30353f; --accent:#60a5fa; --accent-ink:#0b1220; --x:#1e2c48; --li:#2a2448; --field:#15181d; --ok:#4ade80; --gone:#f87171; --gone-bg:#3a1a1a; }
+  }
+  :root[data-theme="dark"] { --bg:#0f1115; --card:#1c1f25; --ink:#e8eaee; --muted:#9aa3b2; --line:#30353f; --accent:#60a5fa; --accent-ink:#0b1220; --x:#1e2c48; --li:#2a2448; --field:#15181d; --ok:#4ade80; --gone:#f87171; --gone-bg:#3a1a1a; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:14px/1.45 -apple-system, system-ui, sans-serif; }
+  main { padding:16px; max-width:1100px; margin:0 auto; }
+  h1 { font-size:18px; margin:0 0 4px; }
+  h2 { font-size:15px; margin:22px 0 8px; }
+  .lede { color:var(--muted); margin:0 0 12px; }
+  .grid { display:grid; gap:16px; grid-template-columns:1fr; }
+  @media (min-width: 900px) { .grid { grid-template-columns:1fr 1fr; } }
+  .panel { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px; min-width:0; }
+  .meta { font-size:12px; color:var(--muted); }
+  .banner { border:1px solid var(--line); border-radius:10px; padding:10px 12px; background:var(--field); font-size:13px; display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap; align-items:center; }
+  .card { border:1px solid var(--line); border-radius:10px; padding:10px 12px; margin-top:10px; background:var(--bg); }
+  .top { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  .tag { font-size:11px; font-weight:600; padding:2px 8px; border-radius:999px; }
+  .tag.x { background:var(--x); } .tag.li { background:var(--li); }
+  .title { font-weight:600; font-size:13px; }
+  .text { border:1px solid var(--line); border-radius:7px; padding:8px; background:var(--field); font-size:13px; margin:8px 0; white-space:pre-wrap; }
+  .row { display:flex; gap:6px; align-items:center; flex-wrap:wrap; justify-content:flex-end; }
+  .row .grow { flex:1; min-width:120px; }
+  button { font:inherit; font-size:12px; padding:5px 10px; border-radius:7px; border:1px solid var(--line); background:var(--card); color:var(--ink); }
+  button.primary { background:var(--accent); color:var(--accent-ink); border-color:transparent; }
+  .field { border:1px solid var(--line); border-radius:7px; padding:6px 9px; background:var(--field); font-size:13px; }
+  .line { display:flex; justify-content:space-between; gap:8px; align-items:center; padding:6px 0; border-bottom:1px solid var(--line); font-size:13px; flex-wrap:wrap; }
+  .line:last-child { border-bottom:0; }
+  .toggle { display:inline-block; width:30px; height:17px; border-radius:999px; background:var(--accent); position:relative; vertical-align:middle; }
+  .toggle::after { content:""; position:absolute; right:2px; top:2px; width:13px; height:13px; border-radius:50%; background:#fff; }
+  .gone { background:var(--gone-bg); color:var(--gone); text-decoration:line-through; border-radius:6px; padding:3px 6px; font-size:13px; margin:3px 0; }
+  ul.changes { margin:6px 0 0; padding-left:18px; font-size:13px; }
+  ul.changes li { margin:4px 0; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Daily drafts, made for you</h1>
+  <p class="lede">Every morning XRep Studio drafts each account's posts from that account's projects and your recent sessions. You only read, edit and approve.</p>
+
+  <div class="grid">
+    <section class="panel">
+      <p class="meta"><strong>Settings → Accounts → X · Personal</strong> (new rows)</p>
+      <div class="line"><span>Draft posts for me every day</span><span class="toggle"></span></div>
+      <div class="line"><span>Drafts per day</span><span class="field">2</span></div>
+      <div class="line"><span>Post times</span><span><span class="field">10:00</span> <span class="field">20:00</span></span></div>
+      <div class="line"><span>Projects this account talks about</span><span class="meta">easydp-api, xrep-public</span></div>
+      <p class="meta" style="margin-top:8px">Drafts are made at 08:00, or when the Mac wakes after that. Already-made drafts are never redone the same day.</p>
+
+      <p class="meta" style="margin-top:14px"><strong>Settings → Automation</strong></p>
+      <div class="gone">Product Posts (2 a day): on · windows · publish mode · products</div>
+      <p class="meta">Removed: it was a second drafter. Its "products you are building" text moves to Session notes, so nothing is lost.</p>
+    </section>
+
+    <section class="panel">
+      <p class="meta"><strong>Review &amp; Send</strong></p>
+      <div class="banner"><span>3 drafts ready for today · made 08:00</span><button>Draft more now</button></div>
+
+      <div class="card">
+        <div class="top"><span class="tag x">X · Personal</span><span class="title">shipping the consent snippet</span><span class="meta">· from easydp-api</span></div>
+        <div class="text">spent today wiring a consent snippet into checkout. smaller than i thought — 40 lines and one weird iframe edge case 🧠</div>
+        <div class="row"><span class="meta grow">142 chars · posts at 10:00</span><button>Redraft</button><button>Discard</button><button class="primary">Approve</button></div>
+      </div>
+
+      <div class="card">
+        <div class="top"><span class="tag x">X · Personal</span><span class="title">why reply bots get caught</span><span class="meta">· from xrep-public</span></div>
+        <div class="text">most "auto reply" tools get flagged for the same reason: they post the second the page loads. humans don't 😂</div>
+        <div class="row"><span class="meta grow">131 chars · posts at 20:00</span><button>Redraft</button><button>Discard</button><button class="primary">Approve</button></div>
+      </div>
+
+      <div class="card">
+        <div class="top"><span class="tag li">LinkedIn · Personal</span><span class="title">What a 40-line consent fix taught me</span></div>
+        <div class="text">Most compliance work isn't big. It's one careful change…</div>
+        <div class="row"><span class="meta grow">LinkedIn: you post it yourself</span><button>Discard</button><button class="primary">Copy &amp; Open LinkedIn</button></div>
+      </div>
+    </section>
+  </div>
+
+  <h2>What changes</h2>
+  <ul class="changes">
+    <li><strong>One drafter:</strong> XRep Studio makes every daily draft, per account, from that account's chosen projects, your sessions and its bio and persona.</li>
+    <li><strong>You approve:</strong> edit the text in place, then <em>Approve</em>. An approved X post goes out at its post time from the background window; if the time has passed, it goes out within a few minutes. <em>Redraft</em> asks for a fresh version.</li>
+    <li><strong>LinkedIn</strong> stays copy-and-post-yourself, since LinkedIn posting is off.</li>
+    <li><strong>A notification</strong> says when the day's drafts are ready. Nothing is ever posted without your Approve.</li>
+    <li><strong>Product Posts track removed</strong> from Automation and the extension popup; the daily check-in, replies, mentions, follow-back and handshake are unchanged.</li>
+  </ul>
+</main>
+</body>
+</html>

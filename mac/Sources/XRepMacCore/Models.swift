@@ -39,6 +39,42 @@ public struct SocialAccountProfile: Codable, Sendable, Identifiable, Equatable {
     public var repliesSentToday: Int
     public var lastRunAt: Date?
     public var nextRunAt: Date?
+    /// Calendar day (yyyy-M-d) the daily counters belong to. Counters reset when the day changes.
+    public var counterDay: String?
+    /// Daily drafts. Optional so accounts saved before this existed still load; see the computed values.
+    public var autoDraft: Bool?
+    public var postTimes: [String]?
+    /// The day (yyyy-M-d) the daily drafts were last made, so they are made once a day.
+    public var lastAutoDraftDay: String?
+    /// The Zernio account this account posts as (from the platform's Zernio key). Nil uses the
+    /// platform's first connected account, which only personal accounts may do.
+    public var zernioAccountId: String?
+    public var zernioAccountName: String?
+    /// Set when this account is a LinkedIn company page posted through the member's connection.
+    public var zernioOrganizationUrn: String?
+
+    /// Whether XRep drafts this account's posts every day. On for personal accounts unless turned off.
+    public var autoDraftOn: Bool {
+        get { autoDraft ?? (kind == .personal) }
+        set { autoDraft = newValue }
+    }
+
+    /// When the day's posts go out, as "HH:mm". One draft is made per time, up to the posts-per-day cap.
+    public var draftTimes: [String] {
+        get {
+            let saved = (postTimes ?? []).filter { Self.minutes(of: $0) != nil }
+            if !saved.isEmpty { return saved }
+            return platform == .x ? ["10:00", "20:00"] : ["09:30"]
+        }
+        set { postTimes = newValue }
+    }
+
+    /// "20:00" → 1200 minutes after midnight, or nil when it is not a valid time.
+    public static func minutes(of time: String) -> Int? {
+        let parts = time.trimmingCharacters(in: .whitespaces).split(separator: ":")
+        guard parts.count == 2, let h = Int(parts[0]), let m = Int(parts[1]), (0..<24).contains(h), (0..<60).contains(m) else { return nil }
+        return h * 60 + m
+    }
 
     public init(
         id: String = UUID().uuidString,
@@ -54,7 +90,8 @@ public struct SocialAccountProfile: Codable, Sendable, Identifiable, Equatable {
         postsSentToday: Int = 0,
         repliesSentToday: Int = 0,
         lastRunAt: Date? = nil,
-        nextRunAt: Date? = nil
+        nextRunAt: Date? = nil,
+        counterDay: String? = nil
     ) {
         self.id = id
         self.platform = platform
@@ -70,7 +107,34 @@ public struct SocialAccountProfile: Codable, Sendable, Identifiable, Equatable {
         self.repliesSentToday = repliesSentToday
         self.lastRunAt = lastRunAt
         self.nextRunAt = nextRunAt
+        self.counterDay = counterDay
     }
+}
+
+/// What the browser extension needs to decide whether it may type a reply for an account.
+public struct ReplyBudget: Codable, Sendable, Identifiable, Equatable {
+    public let id: String
+    public let platform: SocialPlatform
+    public let kind: AccountKind
+    public let label: String
+    public let repliesSentToday: Int
+    public let dailyReplyCap: Int
+
+    public init(id: String, platform: SocialPlatform, kind: AccountKind, label: String, repliesSentToday: Int, dailyReplyCap: Int) {
+        self.id = id
+        self.platform = platform
+        self.kind = kind
+        self.label = label
+        self.repliesSentToday = repliesSentToday
+        self.dailyReplyCap = dailyReplyCap
+    }
+}
+
+public enum TypedReplyResult: Equatable, Sendable {
+    case recorded(remaining: Int)
+    case overCap
+    case paused(String)
+    case unknownAccount
 }
 
 public enum PostFormat: String, Codable, CaseIterable, Sendable {
@@ -159,7 +223,7 @@ public struct AppConfig: Codable, Sendable {
     public var claudeModel: String = "claude-haiku-4-5"
     public var discoverySource: String = "both"
     public var minFollowers: Int = 200
-    public var maxFollowers: Int = 25000
+    public var maxFollowers: Int = 10000
     public var maxPostAgeHours: Int = 12
     public var authorCooldownHours: Int = 48
     public var interTrackGapMinutes: Int = 3
@@ -179,6 +243,18 @@ public struct AppConfig: Codable, Sendable {
     public var workFolderBookmark: Data?
     public var claudeFolderBookmark: Data?
     public var antigravityFolderBookmark: Data?
+    /// The day (yyyy-M-d) the X check-in was last decided (scheduled or skipped) through Zernio.
+    public var checkInDay: String?
+    /// Days a check-in was scheduled, for the 4–5 days a week cadence (last 7 kept).
+    public var checkInDays: [String]?
+    /// Post images experiment (LinkedIn drafts on Write). Off unless turned on in Settings.
+    public var postImagesExperiment: Bool?
+    /// Photos of the owner's face for "Comic with me" images, on any LinkedIn account (file names in
+    /// the faces folder, on this Mac only).
+    public var ownerPhotos: [String]?
+    /// The approved cartoon of the owner (file in the faces folder). Once set, every comic is drawn from
+    /// it, so the character looks the same in every post.
+    public var comicCharacter: String?
 
     public init() {}
 }
@@ -188,11 +264,44 @@ public struct RepoSummary: Codable, Sendable, Identifiable {
     public let name: String
     public let recentCommits: [String]
     public let techStack: [String]
+    /// The project the checkout belongs to (a worktree's main repo). Nil in older saved data.
+    public let project: String?
 
-    public init(name: String, recentCommits: [String], techStack: [String]) {
+    public init(name: String, recentCommits: [String], techStack: [String], project: String? = nil) {
         self.name = name
         self.recentCommits = recentCommits
         self.techStack = techStack
+        self.project = project
+    }
+
+    /// True when an account's chosen names include this repo's project or its own name.
+    public func matches(_ chosen: Set<String>) -> Bool {
+        chosen.contains(name.lowercased()) || chosen.contains((project ?? name).lowercased())
+    }
+}
+
+/// One project in the work folder, for choosing which projects an account talks about.
+public struct RepoProject: Codable, Sendable, Identifiable, Equatable {
+    public var id: String { name }
+    public let name: String
+    public let lastActive: Date?
+    public let worktrees: Int
+
+    public init(name: String, lastActive: Date?, worktrees: Int) {
+        self.name = name
+        self.lastActive = lastActive
+        self.worktrees = worktrees
+    }
+}
+
+/// The projects found by the last scan of the work folder. Rescanned once a day.
+public struct RepoCatalog: Codable, Sendable, Equatable {
+    public var scannedAt: Date?
+    public var projects: [RepoProject]
+
+    public init(scannedAt: Date? = nil, projects: [RepoProject] = []) {
+        self.scannedAt = scannedAt
+        self.projects = projects
     }
 }
 
@@ -220,6 +329,22 @@ public struct QueuedPostDraft: Codable, Sendable, Identifiable {
     public var postText: String
     public var sourceSummary: String
     public var scheduledFor: Date?
+    /// The owner approved it. An approved X draft is sent to the extension at `scheduledFor`.
+    public var approved: Bool?
+    /// Made by the daily drafter rather than by hand in Write.
+    public var autoDrafted: Bool?
+    /// Set once Approve has scheduled it on Zernio. Such a draft is never also sent to Chrome.
+    public var zernioPostId: String?
+    /// Post image (experiment): the PNG's file name in the images folder, and how it was made.
+    public var imageFile: String?
+    public var imageStyle: PostImageStyle?
+    /// The line on a quote card, and the picture idea for an illustration (kept for ↻ and the analysis).
+    public var imageQuote: String?
+    public var imageIdea: String?
+    /// The picture fal drew, before the Mac added text (a comic can become the owner's character).
+    public var imageRawFile: String?
+    /// The comic's reaction (ComicReaction raw value), so the next comic picks a different one.
+    public var imageReaction: String?
 
     public init(
         id: String = UUID().uuidString,
@@ -255,6 +380,8 @@ public enum ExtensionJobAction: String, Codable, Sendable {
 }
 
 public enum ExtensionJobStatus: String, Codable, Sendable {
+    /// Waiting on Zernio to publish at its time. Never handed to the extension.
+    case scheduled
     case pending
     case dispatched
     case completed
@@ -270,9 +397,22 @@ public struct ExtensionJob: Codable, Sendable, Identifiable {
     public let action: ExtensionJobAction
     public let text: String
     public let targetUrl: String?
-    public let dryRun: Bool
+    /// Settable so a Retry runs in the mode that is current when the owner clicks it.
+    public var dryRun: Bool
     public var status: ExtensionJobStatus
     public var resultMessage: String?
+    /// When the status last changed. Nil on jobs saved before this field existed.
+    public var updatedAt: Date?
+    /// Set when the post goes out through Zernio rather than the Chrome extension.
+    public var zernioPostId: String?
+    /// When Zernio publishes it.
+    public var scheduledFor: Date?
+    /// The published post on X.
+    public var postUrl: String?
+    /// The image style that went out with it (post images experiment), for comparing results later.
+    public var imageStyle: PostImageStyle?
+
+    public var viaZernio: Bool { zernioPostId != nil }
 
     public init(
         id: String = UUID().uuidString,
@@ -310,9 +450,12 @@ public struct ApiUsageSummary: Codable, Sendable {
     public var jevEvalsToday: Int = 0
     public var jevUsdToday: Double = 0
     public var jevUsd30d: Double = 0
+    /// fal.ai image spend (post images experiment). Optional so older files still load.
+    public var falUsdToday: Double?
+    public var falUsd30d: Double?
 
-    public var totalUsdToday: Double { anthropicUsdToday + jevUsdToday }
-    public var totalUsd30d: Double { anthropicUsd30d + jevUsd30d }
+    public var totalUsdToday: Double { anthropicUsdToday + jevUsdToday + (falUsdToday ?? 0) }
+    public var totalUsd30d: Double { anthropicUsd30d + jevUsd30d + (falUsd30d ?? 0) }
 
     public init(date: String = "") {
         self.date = date

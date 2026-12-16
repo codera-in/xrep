@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Two Zernio keys mock</title>
+<style>
+  :root { --bg:#f6f8fa; --panel:#fff; --line:#d0d7de; --text:#1f2328; --muted:#656d76; --blue:#2563eb; --green:#1a7f37; --field:#f6f8fa; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --bg:#0d1117; --panel:#161b22; --line:#30363d; --text:#e6edf3; --muted:#8b949e; --blue:#3b82f6; --green:#3fb950; --field:#0d1117; } }
+  :root[data-theme="dark"] { --bg:#0d1117; --panel:#161b22; --line:#30363d; --text:#e6edf3; --muted:#8b949e; --blue:#3b82f6; --green:#3fb950; --field:#0d1117; }
+  body { margin:0; background:var(--bg); color:var(--text); font:14px/1.45 -apple-system, system-ui, sans-serif; }
+  .wrap { max-width:980px; margin:0 auto; padding:16px; display:grid; gap:22px; }
+  h1 { font-size:18px; margin:0; } h3 { font-size:13px; margin:0 0 6px; color:var(--muted); font-weight:600; }
+  .label { font-size:11px; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); margin-bottom:6px; }
+  .muted { color:var(--muted); font-size:12px; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:12px; display:grid; gap:8px; }
+  .compare { display:grid; gap:14px; grid-template-columns:1fr; }
+  @media (min-width:820px) { .compare { grid-template-columns:1fr 1fr; } }
+  .field { border:1px solid var(--line); background:var(--field); border-radius:6px; padding:6px 8px; color:var(--muted); font-size:13px; }
+  .btns { display:flex; gap:6px; flex-wrap:wrap; }
+  .btn { border:1px solid var(--line); background:transparent; color:var(--text); border-radius:6px; padding:3px 10px; font:inherit; font-size:12px; }
+  .ok { color:var(--green); }
+  .new { outline:2px dashed var(--blue); outline-offset:3px; border-radius:6px; }
+  ul { margin:4px 0 0; padding-left:18px; font-size:13px; } li { margin:3px 0; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div>
+    <h1>One Zernio account for X, another for LinkedIn</h1>
+    <div class="muted">XRep Studio · Settings → Keys &amp; folders. Dashed outline = new or changed.</div>
+  </div>
+  <div>
+    <div class="label">Settings → Keys &amp; folders</div>
+    <div class="compare">
+      <div><h3>Before</h3><div class="card">
+        <div class="field">Zernio API key (posts approved X and LinkedIn drafts)</div>
+        <div class="btns"><button class="btn">Save Zernio Key</button><button class="btn">Test Zernio Key</button></div>
+        <div class="muted ok">Connected · X @imsedhu · LinkedIn Sedhuraja Nallayan</div>
+      </div></div>
+      <div><h3>After</h3><div class="card">
+        <div class="field new">Zernio key for X</div>
+        <div class="btns"><button class="btn">Save X Key</button><button class="btn">Test X Key</button></div>
+        <div class="muted ok new">Connected · X @imsedhu</div>
+        <div class="field new">Zernio key for LinkedIn</div>
+        <div class="btns new"><button class="btn">Save LinkedIn Key</button><button class="btn">Test LinkedIn Key</button></div>
+        <div class="muted ok new">Connected · LinkedIn Sedhuraja Nallayan</div>
+        <div class="muted new">No LinkedIn key? LinkedIn drafts stay Copy &amp; Open.</div>
+      </div></div>
+    </div>
+  </div>
+  <div class="card">
+    <h3>How it behaves</h3>
+    <ul>
+      <li>The key you already saved becomes the X key. Nothing to re-enter.</li>
+      <li>X drafts post only through the X key's Zernio account; LinkedIn drafts only through the LinkedIn key's account. The LinkedIn profile still connected to the X account is ignored.</li>
+      <li>Review &amp; Send and the Sent list look the same as now.</li>
+    </ul>
+  </div>
+</div>
+</body>
+</html>

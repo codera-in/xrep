@@ -1,256 +1,223 @@
 import SwiftUI
 import XRepMacCore
 
+/// Write as a plan board: set up in the top bar, the plan fills in below. One button, always at the
+/// end of the bar, names the next step (Suggest angles → Write drafts → Schedule all). Each row is
+/// one post and moves Angle → Draft → Scheduled in place. Posts are written from the topic and the
+/// account's bio and voice, never from repo work. Nothing posts without Schedule.
 struct StudioView: View {
     @ObservedObject var store: AppStateStore
-    @State private var idea: String = ""
-    @State private var format: PostFormat = .breakdown
-    @State private var selectedAccountIds: Set<String> = []
-    @State private var agentSummaries: [StudioAgentId: String] = [:]
-    @State private var isBusy: Bool = false
+    @State private var busy = false
 
-    private let columns = [GridItem(.adaptive(minimum: 240), spacing: 12)]
+    private var plan: Binding<WritePlan> { $store.plan }
 
+    /// Pinned at the top: the steps and what the plan is. Pinned at the bottom: the plan's buttons.
+    /// Only the cards scroll.
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                GroupBox("Hook Lab & Isolated Multi-Account Content Matrix") {
-                    VStack(alignment: .leading, spacing: 10) {
-                        HStack(alignment: .top, spacing: 12) {
-                            TextEditor(text: $idea)
-                                .font(.body)
-                                .frame(height: 68)
-                                .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.secondary.opacity(0.25)))
-
-                            VStack(alignment: .leading, spacing: 8) {
-                                Picker("Format", selection: $format) {
-                                    ForEach(PostFormat.allCases, id: \.self) { fmt in
-                                        Text("\(fmt.label) (\(fmt.driver))").tag(fmt)
-                                    }
-                                }
-                                .frame(width: 280)
-
-                                HStack {
-                                    Button("Generate 10 Hooks") {
-                                        Task { await runHooks() }
-                                    }
-                                    .buttonStyle(.borderedProminent)
-                                    .disabled(isBusy)
-
-                                    Button("Draft Selected Accounts") {
-                                        Task { await draftForAccounts(hook: nil) }
-                                    }
-                                    .disabled(isBusy)
-                                }
-                            }
-                        }
-
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 8) {
-                                Text("Target Accounts:").font(.caption).foregroundStyle(.secondary)
-                                ForEach(store.accounts) { acc in
-                                    Toggle(acc.label, isOn: Binding(
-                                        get: { effectiveSelectedIds.contains(acc.id) },
-                                        set: { isOn in
-                                            var next = effectiveSelectedIds
-                                            if isOn { next.insert(acc.id) } else if next.count > 1 { next.remove(acc.id) }
-                                            selectedAccountIds = next
-                                        }
-                                    ))
-                                    .toggleStyle(.checkbox)
-                                    .font(.caption)
-                                }
-                            }
-                        }
-
-                        if !store.hooks.isEmpty {
-                            Divider()
-                            ForEach(Array(store.hooks.enumerated()), id: \.offset) { idx, hook in
-                                HStack {
-                                    Text("#\(idx + 1) \(hook)")
-                                        .font(.callout)
-                                    Spacer()
-                                    Button("Draft Selected →") {
-                                        Task { await draftForAccounts(hook: hook) }
-                                    }
-                                    .buttonStyle(.bordered)
-                                    .disabled(isBusy)
-                                }
-                                .padding(.vertical, 2)
-                            }
-                        }
-                    }
-                    .padding(6)
+        VStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: 12) {
+                ServiceIssuesBanner(store: store)
+                VStack(alignment: .leading, spacing: 10) {
+                    steps
+                    if store.plan.rows.isEmpty { setup } else { summaryLine }
                 }
-
-                Text("Studio Agents")
-                    .font(.headline)
-
-                LazyVGrid(columns: columns, spacing: 12) {
-                    ForEach(StudioAgentId.allCases, id: \.self) { agent in
-                        GroupBox {
-                            VStack(alignment: .leading, spacing: 8) {
-                                HStack {
-                                    Text(agent.scheduleBadge)
-                                        .font(.caption2.bold())
-                                        .padding(.horizontal, 8)
-                                        .padding(.vertical, 3)
-                                        .background(Color.primary.opacity(0.08))
-                                        .clipShape(Capsule())
-                                    Spacer()
-                                }
-                                Text(agent.title)
-                                    .font(.title3.bold())
-                                Text("WHAT IT SENDS ME")
-                                    .font(.caption2)
-                                    .foregroundStyle(.secondary)
-                                Text(agent.whatItSends)
-                                    .font(.callout)
-                                HStack {
-                                    Text("→ \(agent.actionLine)")
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                    Spacer()
-                                    Button("Run") {
-                                        Task { await runStudioAgent(agent) }
-                                    }
-                                    .disabled(isBusy)
-                                }
-                                if let summary = agentSummaries[agent], !summary.isEmpty {
-                                    Divider()
-                                    Text(summary)
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                        .lineLimit(4)
-                                }
-                            }
-                            .padding(4)
+                .padding(12)
+                .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
+            }
+            .padding([.horizontal, .top], 16)
+            .padding(.bottom, 10)
+            Divider()
+            ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                if store.plan.rows.isEmpty {
+                    Text(emptyText)
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .center)
+                        .padding(.vertical, 24)
+                } else {
+                    // One card per row, the full width of the window.
+                    LazyVStack(alignment: .leading, spacing: 14) {
+                        ForEach(store.plan.rows) { row in
+                            PlanCard(store: store, row: row, showAccount: true, busy: $busy)
                         }
                     }
                 }
             }
             .padding(16)
-        }
-    }
-
-    private var effectiveSelectedIds: Set<String> {
-        selectedAccountIds.isEmpty ? Set(store.accounts.map(\.id)) : selectedAccountIds
-    }
-
-    private func runStudioAgent(_ agent: StudioAgentId) async {
-        if agent == .hookLab {
-            await runHooks()
-            return
-        }
-        isBusy = true
-        defer { isBusy = false }
-
-        // Safe Copilot Mode: run local Claude analysis from Git + Claude + Antigravity + Manual Notes (zero browser scraping)
-        let (ctx, _) = store.composeContextString()
-        let statsLine = store.accounts.map { "\($0.label): \($0.postsSentToday)/\($0.dailyPostCap) posts" }.joined(separator: ", ")
-        let sysPrompt: String
-        switch agent {
-        case .researcher:
-            sysPrompt = "Suggest 3 high-performing topic angles based on the builder's recent work and current tech/AI trends."
-        case .postMortem:
-            sysPrompt = "Review the builder's recent activity and give 1 concrete improvement to focus on in today's posts."
-        case .newsRadar:
-            sysPrompt = "Highlight 2 timely angles from the builder's stack/domain worth posting about today."
-        case .replyRadar:
-            sysPrompt = "Suggest 3 smart reply/engagement angles for indie builders (no product links or spammy self-promo)."
-        case .analyticsCoach, .hookLab:
-            sysPrompt = "You are an X & LinkedIn growth coach. Give 3 concise bullet points: Today's Wins, Watch-Outs, and Tomorrow's Top 2 Post Angles."
-        }
-        let prompt = """
-        Accounts: \(statsLine)
-        API Cost Today: $\(String(format: "%.3f", store.usage.totalUsdToday))
-        Context:
-        \(ctx)
-        """
-        do {
-            let res = try await ClaudeService.callText(
-                apiKey: store.anthropicApiKey,
-                model: store.config.claudeModel,
-                systemPrompt: sysPrompt,
-                userPrompt: prompt,
-                maxTokens: 450
-            )
-            store.recordAnthropicUsage(inputTokens: res.inputTokens, outputTokens: res.outputTokens)
-            agentSummaries[agent] = res.text
-            store.log(level: .info, source: agent.title, message: "\(agent.title) report generated (local context, zero scraping).")
-            store.statusMessage = "\(agent.title) updated"
-        } catch {
-            store.log(level: .error, source: agent.title, message: error.localizedDescription)
-            store.statusMessage = error.localizedDescription
-        }
-    }
-
-    private func runHooks() async {
-        isBusy = true
-        defer { isBusy = false }
-        let firstAcc = store.accounts.first { effectiveSelectedIds.contains($0.id) }
-        let (ctx, _) = store.composeContextString(for: firstAcc)
-        let combined = [idea.isEmpty ? nil : "Idea:\n\(idea)", ctx].compactMap { $0 }.joined(separator: "\n\n")
-        do {
-            store.statusMessage = "Generating 10 hooks..."
-            let res = try await ClaudeService.generateHooks(
-                apiKey: store.anthropicApiKey,
-                model: store.config.claudeModel,
-                format: format,
-                context: combined
-            )
-            store.hooks = res.hooks
-            store.recordAnthropicUsage(inputTokens: res.inputTokens, outputTokens: res.outputTokens)
-            store.log(level: .info, source: "Hook Lab", message: "Generated \(res.hooks.count) hooks (\(res.inputTokens) in / \(res.outputTokens) out)")
-            store.statusMessage = "Generated \(res.hooks.count) hooks"
-        } catch {
-            store.log(level: .error, source: "Hook Lab", message: error.localizedDescription)
-            store.statusMessage = error.localizedDescription
-        }
-    }
-
-    private func draftForAccounts(hook: String?) async {
-        isBusy = true
-        defer { isBusy = false }
-        let targets = store.accounts.filter { effectiveSelectedIds.contains($0.id) }
-        var created = 0
-        for acc in targets {
-            let (ctx, sourceLabel) = store.composeContextString(for: acc)
-            let combined = [idea.isEmpty ? nil : "Idea:\n\(idea)", ctx].compactMap { $0 }.joined(separator: "\n\n")
-            do {
-                store.statusMessage = "Drafting for \(acc.label)..."
-                let res = try await ClaudeService.generateAccountPost(
-                    apiKey: store.anthropicApiKey,
-                    model: store.config.claudeModel,
-                    account: acc,
-                    format: format,
-                    context: combined,
-                    hook: hook
-                )
-                store.recordAnthropicUsage(inputTokens: res.inputTokens, outputTokens: res.outputTokens)
-                let targetUrl: String? = (acc.platform == .linkedin && acc.kind == .companyPage) ? acc.targetHandleOrUrl : nil
-                store.drafts.insert(
-                    QueuedPostDraft(
-                        accountId: acc.id,
-                        accountLabel: acc.label,
-                        platform: acc.platform,
-                        targetUrl: targetUrl,
-                        format: format,
-                        title: res.title,
-                        postText: res.postText,
-                        sourceSummary: sourceLabel
-                    ),
-                    at: 0
-                )
-                created += 1
-            } catch {
-                store.log(level: .error, source: acc.label, message: "Draft failed: \(error.localizedDescription)")
-                store.statusMessage = error.localizedDescription
+            .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            if !store.plan.rows.isEmpty {
+                Divider()
+                actionBar
+                    .padding(.horizontal, 16).padding(.vertical, 10)
+                    .background(.bar)
             }
         }
-        store.saveDrafts()
-        if created > 0 {
-            store.statusMessage = "Added \(created) isolated draft(s) to Approval Queue"
+        .onAppear {
+            if store.plan.accountIds.isEmpty, let first = store.accounts.first(where: { $0.platform == .x }) ?? store.accounts.first {
+                store.plan.accountIds = [first.id]
+            }
         }
+    }
+
+    // MARK: top bar
+
+    private var steps: some View {
+        let stage = store.planStage()
+        return HStack(spacing: 6) {
+            ForEach([(1, "Plan"), (2, "Angles"), (3, "Drafts"), (4, "Schedule")], id: \.0) { n, name in
+                let done = stage.rawValue > n
+                let now = stage.rawValue == n || (stage == .schedule && n == 4)
+                Text("\(n) \(name)\(done && !now ? " ✓" : "")")
+                    .font(.caption2.bold())
+                    .padding(.horizontal, 8).padding(.vertical, 2)
+                    .foregroundStyle(now ? Color.accentColor : done ? Color.green : Color.secondary)
+                    .overlay(Capsule().stroke(now ? Color.accentColor : done ? Color.green : Color.secondary.opacity(0.4)))
+            }
+            Spacer()
+        }
+    }
+
+    private var setup: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            TextField("What is it about? e.g. DPDP is coming in. Will people take privacy seriously?", text: plan.topic, axis: .vertical)
+                .lineLimit(2...4)
+                .textFieldStyle(.roundedBorder)
+                .onChange(of: store.plan.topic) { store.savePlan() }
+
+            HStack(spacing: 6) {
+                Text("Who posts").font(.caption).foregroundStyle(.secondary)
+                ForEach(store.accounts) { acc in
+                    chip(acc.label, on: store.plan.accountIds.contains(acc.id)) {
+                        if let i = store.plan.accountIds.firstIndex(of: acc.id) { store.plan.accountIds.remove(at: i) } else { store.plan.accountIds.append(acc.id) }
+                        store.savePlan()
+                    }
+                }
+                Button("+ Add account") { NotificationCenter.default.post(name: .xrepOpenSettings, object: nil) }
+                    .buttonStyle(.link).font(.caption)
+            }
+
+            HStack(spacing: 6) {
+                Text("How many").font(.caption).foregroundStyle(.secondary)
+                ForEach([(1, "1 post"), (7, "7 days"), (10, "10 days"), (20, "20 days"), (30, "30 days")], id: \.0) { days, name in
+                    chip(name, on: store.plan.days == days) { store.plan.days = days; store.savePlan() }
+                }
+                Text("at").font(.caption).foregroundStyle(.secondary)
+                TextField("account's times", text: Binding(
+                    get: { store.plan.times.joined(separator: ", ") },
+                    set: { store.plan.times = $0.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }; store.savePlan() }
+                ))
+                .frame(minWidth: 90, maxWidth: 140).textFieldStyle(.roundedBorder).font(.caption)
+                Spacer(minLength: 0)
+            }
+
+            HStack(spacing: 10) {
+                Picker("Ideas from", selection: plan.source) {
+                    ForEach(AngleSource.allCases, id: \.self) { Text($0.label).tag($0) }
+                }
+                .fixedSize()
+                Picker("Style", selection: plan.style) {
+                    Text("Mixed").tag(PostFormat?.none)
+                    ForEach(PostFormat.allCases, id: \.self) { Text($0.label).tag(PostFormat?.some($0)) }
+                }
+                .fixedSize()
+                Spacer(minLength: 0)
+                Button(busy ? "Suggesting…" : "Suggest \(plannedCount) angle\(plannedCount == 1 ? "" : "s") →") { run { await store.suggestAngles() } }
+                    .buttonStyle(.borderedProminent)
+                    .fixedSize()
+                    .disabled(busy || store.plan.accountIds.isEmpty || store.plan.topic.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+            .font(.caption)
+
+            ForEach(countLines, id: \.self) { Text($0).font(.caption).foregroundStyle(.secondary) }
+            Text(voiceLine).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+        }
+    }
+
+    private var summaryLine: some View {
+        let scheduled = store.plan.rows.filter { store.rowStatus($0) == .scheduled }.count
+        return Text("\(accountNames) · \(store.plan.rows.count) post\(store.plan.rows.count == 1 ? "" : "s") · \(store.plan.source.label) · \(scheduled) scheduled")
+            .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+    }
+
+    /// The fixed bar at the bottom: Clear plan on the left, the next step on the right.
+    private var actionBar: some View {
+        let stage = store.planStage()
+        let toWrite = store.plan.rows.filter { $0.draftId == nil }.count
+        let toSchedule = store.plan.rows.filter { store.rowStatus($0) == .draft }.count
+        return HStack(spacing: 8) {
+            Button("Clear plan") { store.clearPlan() }.disabled(busy)
+            Spacer()
+            if stage == .angles {
+                Button("↻ New angles") { run { await store.suggestAngles() } }.disabled(busy)
+                Button(busy ? "Writing…" : "Write \(toWrite) draft\(toWrite == 1 ? "" : "s") →") { run { await store.writePlanDrafts() } }
+                    .buttonStyle(.borderedProminent).disabled(busy)
+            } else if stage == .schedule {
+                Button(busy ? "Scheduling…" : "Schedule all \(toSchedule) on Zernio →") { run { await store.schedulePlan() } }
+                    .buttonStyle(.borderedProminent).disabled(busy)
+            } else {
+                Text("All scheduled ✓").font(.caption.bold()).foregroundStyle(.green)
+            }
+        }
+    }
+
+    // MARK: helpers
+
+    private func chip(_ title: String, on: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title).font(.caption)
+                .lineLimit(1)
+                .fixedSize()
+                .padding(.horizontal, 10).padding(.vertical, 3)
+                .foregroundStyle(on ? Color.white : Color.primary)
+                .background(on ? Color.accentColor : Color.clear, in: Capsule())
+                .overlay(Capsule().stroke(on ? Color.accentColor : Color.secondary.opacity(0.4)))
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func run(_ work: @escaping () async -> Void) {
+        busy = true
+        Task {
+            await work()
+            busy = false
+        }
+    }
+
+    private var selected: [SocialAccountProfile] { store.accounts.filter { store.plan.accountIds.contains($0.id) } }
+
+    private var accountNames: String { selected.map(\.label).joined(separator: " + ") }
+
+    /// Posts per account per plan: days × times a day (1 for a single post).
+    private var plannedCount: Int {
+        guard store.plan.days > 1 else { return max(1, selected.count) }
+        return selected.reduce(0) { total, acc in
+            total + store.plan.days * max(1, (store.plan.times.isEmpty ? acc.draftTimes : store.plan.times).count)
+        }
+    }
+
+    /// How the angle count is made, one line per ticked account: "X · Personal: 7 days × 2 a day (10:00, 20:00) = 14".
+    private var countLines: [String] {
+        guard store.plan.days > 1 else { return [] }
+        return selected.map { acc in
+            let times = store.plan.times.isEmpty ? acc.draftTimes : store.plan.times
+            let n = max(1, times.count)
+            let source = store.plan.times.isEmpty ? "" : ", this plan's times"
+            return "\(acc.label): \(store.plan.days) days × \(n) a day (\(times.joined(separator: ", "))\(source)) = \(store.plan.days * n)"
+        }
+    }
+
+    private var voiceLine: String {
+        guard !selected.isEmpty else { return "Tick the account(s) that should post." }
+        let voices = selected.map { acc in
+            let voice = acc.personaPrompt.trimmingCharacters(in: .whitespacesAndNewlines)
+            return "\(acc.label)\(voice.isEmpty ? " (no voice set)" : ": \(voice.prefix(70))\(voice.count > 70 ? "…" : "")")"
+        }
+        return "Writes as " + voices.joined(separator: " · ") + ". Your topic only; repo work is not used."
+    }
+
+    private var emptyText: String {
+        if store.plan.days <= 1 { return "One row appears here. Suggest an angle, then write and schedule it." }
+        return "\(plannedCount) dated rows appear here, one per post. Suggest angles to fill them."
     }
 }

@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Post images</title>
+<style>
+:root{--bg:#1e1e1e;--card:#2c2c2c;--line:#3a3a3a;--text:#e8e8e8;--muted:#9a9a9a;--green:#3fb950;--orange:#d29922;--accent:#3b82f6}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:13px -apple-system,system-ui,sans-serif;padding:16px}
+h1{font-size:16px;margin:0 0 4px} p.note{color:var(--muted);margin:0 0 16px;max-width:900px}
+h2{font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);margin:22px 0 8px}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(400px,1fr));gap:14px;max-width:1100px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.head{display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.when{background:#1a1a1a;border:1px solid var(--line);border-radius:6px;padding:3px 8px;font-size:12px;font-weight:600}
+.pill{font-size:11px;border:1px solid var(--line);border-radius:999px;padding:1px 8px;color:var(--muted)}
+.grow{flex:1} .dr{color:var(--orange);font-size:11px;font-weight:600}
+.post{margin:10px 12px;padding:12px;background:#1a1a1a;border:1px solid var(--line);border-radius:8px;font-size:14px;line-height:1.5;white-space:pre-wrap}
+.img{margin:0 12px 10px;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:#fff}
+.img svg{display:block;width:100%;height:auto}
+.imgbar{display:flex;gap:8px;align-items:center;margin:0 12px 12px;font-size:11px;color:var(--muted);flex-wrap:wrap}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:6px;overflow:hidden}
+.seg span{padding:3px 8px} .seg .on{background:var(--accent);color:#fff}
+button{background:#3a3a3a;color:var(--text);border:0;border-radius:6px;padding:4px 10px;font-size:12px}
+button.link{background:none;color:var(--accent);padding:2px}
+.add{margin:0 12px 12px;border:1px dashed var(--line);border-radius:8px;padding:14px;text-align:center;color:var(--muted)}
+table{border-collapse:collapse;max-width:900px;width:100%} td,th{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top} th{color:var(--muted);font-weight:600}
+</style></head><body>
+<h1>Write → post images</h1>
+<p class="note">Simple, meaningful 2D images, not photos. Default is a <b>Diagram</b>: Claude draws the post's idea as a clean graphic with exact words (made on your Mac, about $0.001). <b>Illustration</b> uses fal FLUX schnell for a flat 2D picture with no text (about $0.003). Nothing is added until you click.</p>
+
+<h2>Before (no image)</h2>
+<div class="cards"><div class="card">
+  <div class="head"><span class="when">📅 Thu 17 Dec · 09:30</span><span class="pill">LinkedIn EasyDP</span><span class="pill">Hot Take</span><span class="grow"></span><span class="dr">Draft</span></div>
+  <div class="post">Laws alone won't shift behaviour—but businesses that build trust through visible consent practices will win customers…</div>
+</div></div>
+
+<h2>After</h2>
+<div class="cards">
+  <div class="card">
+    <div class="head"><span class="when">📅 Thu 17 Dec · 09:30</span><span class="pill">LinkedIn EasyDP</span><span class="pill">Hot Take</span><span class="grow"></span><span class="dr">Draft</span></div>
+    <div class="post">Laws alone won't shift behaviour—but businesses that build trust through visible consent practices will win customers…</div>
+    <div class="img">
+      <svg viewBox="0 0 1200 628" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system,Helvetica,Arial,sans-serif">
+        <rect width="1200" height="628" fill="#F7F8FB"/>
+        <text x="60" y="90" font-size="40" font-weight="700" fill="#14213D">The law is the floor. Trust is the edge.</text>
+        <g transform="translate(60,170)">
+          <rect width="300" height="300" rx="24" fill="#E6EAF2"/>
+          <text x="150" y="70" text-anchor="middle" font-size="30" font-weight="700" fill="#14213D">DPDP Act</text>
+          <text x="150" y="150" text-anchor="middle" font-size="24" fill="#4A5568">Fines</text>
+          <text x="150" y="190" text-anchor="middle" font-size="24" fill="#4A5568">Notices</text>
+          <text x="150" y="250" text-anchor="middle" font-size="22" fill="#A0AEC0">people stay numb</text>
+        </g>
+        <path d="M390 320 h120" stroke="#14213D" stroke-width="6" marker-end="url(#a)"/>
+        <g transform="translate(540,170)">
+          <rect width="300" height="300" rx="24" fill="#DFF5EA"/>
+          <text x="150" y="70" text-anchor="middle" font-size="30" font-weight="700" fill="#14213D">Visible consent</text>
+          <text x="150" y="150" text-anchor="middle" font-size="24" fill="#2F855A">Clear ask</text>
+          <text x="150" y="190" text-anchor="middle" font-size="24" fill="#2F855A">Easy opt-out</text>
+          <text x="150" y="250" text-anchor="middle" font-size="22" fill="#68D391">people notice</text>
+        </g>
+        <path d="M870 320 h120" stroke="#14213D" stroke-width="6" marker-end="url(#a)"/>
+        <g transform="translate(1010,220)">
+          <circle cx="70" cy="100" r="95" fill="#2F855A"/>
+          <text x="70" y="95" text-anchor="middle" font-size="28" font-weight="700" fill="#fff">More</text>
+          <text x="70" y="130" text-anchor="middle" font-size="24" fill="#fff">customers</text>
+        </g>
+        <text x="60" y="580" font-size="22" fill="#718096">EasyDP · easydp.in</text>
+        <defs><marker id="a" markerWidth="10" markerHeight="10" refX="6" refY="5" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#14213D"/></marker></defs>
+      </svg>
+    </div>
+    <div class="imgbar">
+      <span class="seg"><span class="on">Diagram</span><span>Illustration</span></span>
+      <button>↻ Another</button><button class="link">Remove image</button>
+      <span class="grow"></span>~$0.001 · goes out with the post
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="head"><span class="when">📅 Fri 18 Dec · 10:00</span><span class="pill">X · Personal</span><span class="pill">Question</span><span class="grow"></span><span class="dr">Draft</span></div>
+    <div class="post">Would you pay ₹99/month for an app that tells you who has your phone number?</div>
+    <div class="add">🖼 <button>Add image</button> &nbsp;Diagram (~$0.001) or Illustration (~$0.003)</div>
+  </div>
+</div>
+
+<h2>Settings → Accounts (per account)</h2>
+<table>
+<tr><th>Account</th><th>Images</th><th>Look</th></tr>
+<tr><td>LinkedIn EasyDP</td><td>Add a diagram to every draft ✓</td><td>Colours: navy #14213D, green #2F855A · footer "EasyDP · easydp.in"</td></tr>
+<tr><td>LinkedIn · Personal</td><td>Only when I click</td><td>Plain, no footer</td></tr>
+<tr><td>X · Personal</td><td>Only when I click</td><td>Plain</td></tr>
+</table>
+<p class="note" style="margin-top:12px">Models: Diagram = Claude writes an SVG, rendered to a 1200×628 PNG on the Mac (exact text, brand colours). Illustration = fal FLUX schnell, prompt forced to "flat 2D, minimal, 2–3 colours, no text, no people's faces" ($0.003/image). Recraft ($0.04–0.08) is not used. Fal key goes in Settings → Keys.</p>
+</body></html>

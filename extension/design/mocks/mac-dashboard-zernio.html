@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dashboard revamp mock</title>
+<style>
+  :root { --bg:#f6f8fa; --panel:#fff; --line:#d0d7de; --text:#1f2328; --muted:#656d76; --blue:#2563eb; --green:#1a7f37; --amber:#9a6700; --red:#cf222e; --field:#f6f8fa; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --bg:#0d1117; --panel:#161b22; --line:#30363d; --text:#e6edf3; --muted:#8b949e; --blue:#3b82f6; --green:#3fb950; --amber:#d29922; --red:#f85149; --field:#0d1117; } }
+  :root[data-theme="dark"] { --bg:#0d1117; --panel:#161b22; --line:#30363d; --text:#e6edf3; --muted:#8b949e; --blue:#3b82f6; --green:#3fb950; --amber:#d29922; --red:#f85149; --field:#0d1117; }
+  body { margin:0; background:var(--bg); color:var(--text); font:14px/1.45 -apple-system, system-ui, sans-serif; }
+  .wrap { max-width:1000px; margin:0 auto; padding:16px; display:grid; gap:24px; }
+  h1 { font-size:18px; margin:0; } h2 { font-size:15px; margin:0; } h3 { font-size:13px; margin:0 0 6px; color:var(--muted); font-weight:600; }
+  .label { font-size:11px; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); margin-bottom:6px; }
+  .muted { color:var(--muted); font-size:12px; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:12px; display:grid; gap:8px; align-content:start; }
+  .compare { display:grid; gap:14px; grid-template-columns:1fr; }
+  @media (min-width:900px) { .compare { grid-template-columns:1fr 1.3fr; } }
+  .stats { display:grid; gap:8px; grid-template-columns:repeat(auto-fit, minmax(130px, 1fr)); }
+  .stat .k { font-size:10px; text-transform:uppercase; color:var(--muted); letter-spacing:.05em; } .stat .v { font-size:20px; font-weight:700; } .stat .n { font-size:11px; color:var(--muted); }
+  .two { display:grid; gap:8px; grid-template-columns:1fr; } @media (min-width:600px) { .two { grid-template-columns:1fr 1fr; } }
+  .row { display:flex; justify-content:space-between; gap:8px; font-size:12px; padding:4px 0; border-top:1px solid var(--line); }
+  .row:first-of-type { border-top:0; }
+  .ok { color:var(--green); } .warn { color:var(--amber); } .bad { color:var(--red); }
+  .new { outline:2px dashed var(--blue); outline-offset:3px; border-radius:8px; }
+  .pill { font-size:11px; font-weight:600; padding:1px 8px; border-radius:999px; background:rgba(37,99,235,.15); }
+  .seg { display:inline-flex; border:1px solid var(--line); border-radius:6px; overflow:hidden; font-size:11px; } .seg span { padding:2px 8px; } .seg .on { background:var(--blue); color:#fff; }
+  .field { border:1px solid var(--line); background:var(--field); border-radius:6px; padding:3px 8px; font-size:12px; display:inline-block; }
+  ul { margin:4px 0 0; padding-left:18px; font-size:13px; } li { margin:3px 0; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div>
+    <h1>Dashboard around Zernio, and the X check-in posted through Zernio</h1>
+    <div class="muted">XRep Studio. Dashed outline = new or changed.</div>
+  </div>
+
+  <div class="compare">
+    <div>
+      <h3>Before</h3>
+      <div class="card">
+        <div class="row"><b>Dashboard</b><span class="muted">Auto-Post · Automation on · Chrome connected</span></div>
+        <div class="card"><b style="font-size:13px">Controls</b><div class="seg"><span>Dry Run</span><span>Approval</span><span class="on">Auto-Post</span></div><span class="muted">☑ Automation (auto-replies)</span></div>
+        <div class="stats">
+          <div class="card stat"><span class="k">Waiting for review</span><span class="v">2</span></div>
+          <div class="card stat"><span class="k">Posted today (X)</span><span class="v">1 / 2</span></div>
+          <div class="card stat"><span class="k">Spent today</span><span class="v">$0.42</span></div>
+          <div class="card stat"><span class="k">Extension</span><span class="v">Live</span></div>
+        </div>
+        <div class="two">
+          <div class="card"><b style="font-size:13px">Next step</b><span class="muted">Review 2 drafts</span><div class="row"><span>Anthropic key</span><span class="ok">Saved</span></div><div class="row"><span>Jev key</span><span class="ok">Saved</span></div></div>
+          <div class="card"><b style="font-size:13px">Recent problems</b><span class="muted">…</span></div>
+        </div>
+        <div class="card"><b style="font-size:13px">Accounts</b>
+          <div class="row"><span>X · Personal</span><span class="muted">1 / 2 posts · Live</span></div>
+          <div class="row"><span>LinkedIn · Personal</span><span class="muted">off for now</span></div>
+          <div class="row"><span>LinkedIn EasyDP</span><span class="muted">off for now</span></div>
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <h3>After</h3>
+      <div class="card">
+        <div class="row"><b>Dashboard</b><span class="muted">Auto-Post · Automation on · Chrome connected · <span class="ok new">Zernio: X ✓ LinkedIn ✓</span></span></div>
+        <div class="card"><b style="font-size:13px">Controls</b><div class="seg"><span>Dry Run</span><span>Approval</span><span class="on">Auto-Post</span></div><span class="muted">☑ Automation (auto-replies)</span></div>
+        <div class="stats new">
+          <div class="card stat"><span class="k">To review</span><span class="v">2</span><span class="n">drafts in Review &amp; Send</span></div>
+          <div class="card stat"><span class="k">Scheduled</span><span class="v">12</span><span class="n">on Zernio · next Thu 09:30</span></div>
+          <div class="card stat"><span class="k">Posted today</span><span class="v">3</span><span class="n">X 2 · LinkedIn 1</span></div>
+          <div class="card stat"><span class="k">Spent today</span><span class="v">$0.47</span><span class="n">Claude $0.42 · Zernio $0.05</span></div>
+        </div>
+        <div class="card new"><b style="font-size:13px">Coming up (next 7 days)</b>
+          <div class="row"><span><span class="pill">LinkedIn EasyDP</span> Do you know which customers said yes?</span><span class="muted">Thu 18 Dec 09:30</span></div>
+          <div class="row"><span><span class="pill">X · Personal</span> Daily check-in</span><span class="muted">Thu 18 Dec 20:14</span></div>
+          <div class="row"><span><span class="pill">LinkedIn EasyDP</span> Your WhatsApp list is personal data…</span><span class="muted">Fri 19 Dec 09:30</span></div>
+          <span class="muted">+ 9 more · all in Review &amp; Send → Sent</span>
+        </div>
+        <div class="two">
+          <div class="card new"><b style="font-size:13px">Setup</b>
+            <div class="row"><span>Anthropic key</span><span class="ok">Saved</span></div>
+            <div class="row"><span>Zernio X key</span><span class="ok">Saved</span></div>
+            <div class="row"><span>Zernio LinkedIn key</span><span class="ok">Saved</span></div>
+            <div class="row"><span>LinkedIn EasyDP</span><span class="warn">not linked to Zernio</span></div>
+          </div>
+          <div class="card"><b style="font-size:13px">Recent problems</b><span class="muted">…</span></div>
+        </div>
+        <div class="card new"><b style="font-size:13px">Accounts</b>
+          <div class="row"><span>X · Personal</span><span class="muted">2 / 2 today · 4 scheduled · Zernio @imsedhu</span></div>
+          <div class="row"><span>LinkedIn · Personal</span><span class="muted">0 / 1 today · 0 scheduled · Zernio Sedhuraja Nallayan</span></div>
+          <div class="row"><span>LinkedIn EasyDP</span><span class="muted">1 / 1 today · 8 scheduled · Zernio EasyDP (page)</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div>
+    <div class="label">X daily check-in → through Zernio (Settings → Automation → Tracks)</div>
+    <div class="compare">
+      <div><h3>Before</h3><div class="card">
+        <span class="muted">☑ Daily check-in post · 4–5 days a week · window 19:30–21:30</span>
+        <span class="muted">Posted by Chrome typing into x.com at a random time in the window. Chrome must be open.</span>
+      </div></div>
+      <div><h3>After</h3><div class="card">
+        <span class="muted">☑ Daily check-in post · 4–5 days a week · window 19:30–21:30</span>
+        <div class="new" style="padding:4px"><span class="muted">Posted through:</span> <span class="seg"><span class="on">Zernio</span><span>Chrome</span></span></div>
+        <span class="muted new">With Zernio: each morning XRep Studio writes today's check-in (Claude varies the wording) and schedules it on Zernio at a random time in the window. It goes out even if Chrome or the Mac is off. Shows in Sent as "Daily check-in".</span>
+        <span class="muted new">Next check-in: Thu 18 Dec 20:14 · $0.015</span>
+      </div></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>How it behaves</h2>
+    <ul>
+      <li>The check-in stays automatic, as today (no approval step), on the same 4–5 days a week and the same window. Only the sender changes: Zernio instead of Chrome typing.</li>
+      <li>Chrome stops posting the check-in when Zernio is chosen, so it can never go out twice. Switching back to Chrome restores the old path.</li>
+      <li>If Zernio refuses the check-in, it shows in Sent as failed with Zernio's reason and Retry, like any other post.</li>
+      <li>Dashboard numbers come from what XRep already tracks: drafts, scheduled Zernio posts, posts sent today, Claude spend and Zernio post costs (X only).</li>
+    </ul>
+  </div>
+</div>
+</body>
+</html>

@@ -2,124 +2,130 @@ import AppKit
 import SwiftUI
 import XRepMacCore
 
+/// The Keys & folders tab: set up once. Keys, the one Claude model, context folders, session notes
+/// and the bridge.
 struct SettingsView: View {
     @ObservedObject var store: AppStateStore
+    @State private var notesDraft = ""
 
     var body: some View {
         Form {
-            Section("API Keys (macOS Keychain) & Estimated Cost") {
-                SecureField("Anthropic API Key", text: $store.anthropicApiKey)
-                SecureField("TypeSafe Jev API Key", text: $store.typesafeApiKey)
-                Picker("Claude Model", selection: $store.config.claudeModel) {
-                    Text("Claude Haiku 4.5 (Fast)").tag("claude-haiku-4-5")
-                    Text("Claude Sonnet 4.6 (Quality)").tag("claude-sonnet-4-6")
-                }
-                HStack {
-                    Text("Anthropic Today: \(store.usage.anthropicInputTokensToday) in / \(store.usage.anthropicOutputTokensToday) out")
-                    Spacer()
-                    Text(String(format: "$%.3f today · $%.2f / 30d", store.usage.anthropicUsdToday, store.usage.anthropicUsd30d))
-                        .foregroundStyle(Color.green)
-                }
-                .font(.caption)
-                HStack {
-                    Text("TypeSafe Jev Today: \(store.usage.jevEvalsToday) evals")
-                    Spacer()
-                    Text(String(format: "$%.3f today · $%.2f / 30d", store.usage.jevUsdToday, store.usage.jevUsd30d))
-                        .foregroundStyle(Color.green)
-                }
-                .font(.caption)
-                Stepper(
-                    "Monthly Budget Alert: $\(Int(store.config.monthlyBudgetUsd))",
-                    value: $store.config.monthlyBudgetUsd,
-                    in: 1...500,
-                    step: 5
-                )
+            keysSection
+            foldersSection
+            bridgeSection
+        }
+        .formStyle(.grouped)
+        .textFieldStyle(.roundedBorder)
+        .padding(8)
+        .onAppear { notesDraft = store.config.manualNotes }
+    }
+
+    // MARK: Keys
+
+    private var keysSection: some View {
+        Section("Keys") {
+            KeyLines(store: store)
+            OwnerPhotosView(store: store)
+
+            Picker("Claude model (Studio and replies)", selection: Binding(
+                get: { store.config.claudeModel },
+                set: { store.setClaudeModel($0) }
+            )) {
+                Text("Claude Haiku (fast and cheap, recommended)").tag("claude-haiku-4-5")
+                Text("Claude Sonnet (higher quality)").tag("claude-sonnet-4-5")
             }
 
-            Section("Chrome Extension ↔ Mac App Bridge") {
-                HStack {
-                    Text("Extension Status")
-                    Spacer()
-                    Text(store.extensionConnected ? "Connected ✓" : "Waiting for poll on 127.0.0.1:\(store.config.bridgePort)")
-                        .foregroundStyle(store.extensionConnected ? Color.green : Color.secondary)
-                }
-                Toggle("Dry Run Mode (Simulate browser posting)", isOn: $store.config.dryRun)
-                Toggle("Debug Mode (Verbose HTTP & DOM failure logs)", isOn: $store.config.debugMode)
+            HStack {
+                Text("Anthropic today: \(store.usage.anthropicInputTokensToday) in / \(store.usage.anthropicOutputTokensToday) out")
+                Spacer()
+                Text(String(format: "$%.3f today · $%.2f / 30d", store.usage.anthropicUsdToday, store.usage.anthropicUsd30d))
+                    .foregroundStyle(Color.green)
             }
-
-            Section("Migrated Extension Fine-Tuning") {
-                Picker("X Discovery Source", selection: $store.config.discoverySource) {
-                    Text("Both (Search + Home Timeline)").tag("both")
-                    Text("Search & Communities Only").tag("search")
-                    Text("Home Timeline Only").tag("home")
-                }
-                Stepper("Min Author Followers: \(store.config.minFollowers)", value: $store.config.minFollowers, in: 0...100000, step: 50)
-                Stepper("Max Author Followers: \(store.config.maxFollowers)", value: $store.config.maxFollowers, in: 0...1000000, step: 1000)
-                Stepper("Max Post Age (hours): \(store.config.maxPostAgeHours)", value: $store.config.maxPostAgeHours, in: 1...168)
-                Stepper("Author Cooldown (hours): \(store.config.authorCooldownHours)", value: $store.config.authorCooldownHours, in: 0...720, step: 6)
-                Toggle("LinkedIn Approval-Only Safety", isOn: $store.config.linkedinApprovalOnly)
+            .font(.caption)
+            HStack {
+                Text("Jev today: \(store.usage.jevEvalsToday) evals")
+                Spacer()
+                Text(String(format: "$%.3f today · $%.2f / 30d", store.usage.jevUsdToday, store.usage.jevUsd30d))
+                    .foregroundStyle(Color.green)
             }
+            .font(.caption)
+            Stepper(
+                "Monthly budget alert: $\(Int(store.config.monthlyBudgetUsd))",
+                value: Binding(
+                    get: { store.config.monthlyBudgetUsd },
+                    set: { store.config.monthlyBudgetUsd = $0; store.saveConfig() }
+                ),
+                in: 1...500,
+                step: 5
+            )
+        }
+    }
 
-            Section("Sandbox-Safe Folder Access (Mac App Store Ready)") {
-                HStack {
-                    Text("Work / Git Repos Folder:")
-                    Spacer()
-                    Text(store.config.workFolderBookmark == nil ? "Not granted" : "Granted ✓")
-                        .foregroundStyle(store.config.workFolderBookmark == nil ? Color.secondary : Color.green)
-                    Button("Grant Access...") {
-                        if let data = pickFolderBookmark(title: "Select your Work / Git Repos folder") {
-                            store.config.workFolderBookmark = data
-                            store.saveConfig()
-                        }
-                    }
-                }
-                HStack {
-                    Text("Claude Sessions (~/.claude/projects):")
-                    Spacer()
-                    Text(store.config.claudeFolderBookmark == nil ? "Not granted" : "Granted ✓")
-                        .foregroundStyle(store.config.claudeFolderBookmark == nil ? Color.secondary : Color.green)
-                    Button("Grant Access...") {
-                        if let data = pickFolderBookmark(title: "Select ~/.claude/projects folder") {
-                            store.config.claudeFolderBookmark = data
-                            store.saveConfig()
-                        }
-                    }
-                }
-                HStack {
-                    Text("Antigravity Brain (~/.gemini/antigravity/brain):")
-                    Spacer()
-                    Text(store.config.antigravityFolderBookmark == nil ? "Not granted" : "Granted ✓")
-                        .foregroundStyle(store.config.antigravityFolderBookmark == nil ? Color.secondary : Color.green)
-                    Button("Grant Access...") {
-                        if let data = pickFolderBookmark(title: "Select ~/.gemini/antigravity/brain folder") {
-                            store.config.antigravityFolderBookmark = data
-                            store.saveConfig()
-                        }
-                    }
-                }
-                Button("Test Context Scan") {
-                    let ctx = store.collectContext()
+    // MARK: Context folders and notes
+
+    private var foldersSection: some View {
+        Section("Context Folders") {
+            folderRow("Work / Git repos folder", granted: store.config.workFolderBookmark != nil,
+                      title: "Select your Work / Git Repos folder") { store.config.workFolderBookmark = $0 }
+            folderRow("Claude sessions (~/.claude/projects)", granted: store.config.claudeFolderBookmark != nil,
+                      title: "Select ~/.claude/projects folder") { store.config.claudeFolderBookmark = $0 }
+            folderRow("Antigravity brain (~/.gemini/antigravity/brain)", granted: store.config.antigravityFolderBookmark != nil,
+                      title: "Select ~/.gemini/antigravity/brain folder") { store.config.antigravityFolderBookmark = $0 }
+            Text("Folders starting with a dot are hidden. In the folder picker press ⌘⇧G and paste the path, such as ~/.gemini/antigravity/brain.")
+                .font(.caption).foregroundStyle(.secondary)
+            Button("Test Context Scan") {
+                store.statusMessage = "Scanning folders..."
+                Task {
+                    let ctx = await store.contextSnapshot(days: 3)
                     store.statusMessage = "Found \(ctx.repos.count) repos, \(ctx.claudeHighlights.count) Claude + Antigravity highlights"
                 }
             }
-
-            Section("Manual Session / Dev Notes") {
-                TextField("Fallback notes when bridge/folders aren't used", text: $store.config.manualNotes, axis: .vertical)
-                    .lineLimit(3...6)
+            LabeledContent("Session notes (Studio and product posts)") {
+                TextEditor(text: $notesDraft)
+                    .font(.system(.caption, design: .monospaced))
+                    .frame(minHeight: 60)
             }
+            HStack {
+                Spacer()
+                Button("Save Notes") {
+                    store.setSessionNotes(notesDraft)
+                    store.statusMessage = "Notes saved"
+                }
+                .disabled(notesDraft == store.config.manualNotes)
+            }
+        }
+    }
 
-            Section {
-                HStack {
-                    Spacer()
-                    Button("Save Settings") {
-                        store.saveConfig()
-                    }
-                    .buttonStyle(.borderedProminent)
+    private func folderRow(_ label: String, granted: Bool, title: String, save: @escaping (Data) -> Void) -> some View {
+        HStack {
+            Text(label)
+            Spacer()
+            Text(granted ? "Granted ✓" : "Not granted")
+                .foregroundStyle(granted ? Color.green : Color.secondary)
+            Button("Grant Access...") {
+                if let data = pickFolderBookmark(title: title) {
+                    save(data)
+                    store.saveConfig()
                 }
             }
         }
-        .formStyle(.grouped)
-        .padding(8)
+    }
+
+    // MARK: Bridge
+
+    private var bridgeSection: some View {
+        Section("Bridge") {
+            HStack {
+                Text("Chrome extension")
+                Spacer()
+                Text(store.extensionConnected ? "Connected ✓" : "Waiting for poll on 127.0.0.1:\(store.config.bridgePort)")
+                    .foregroundStyle(store.extensionConnected ? Color.green : Color.secondary)
+            }
+            Toggle("Debug mode (verbose HTTP and page logs)", isOn: Binding(
+                get: { store.config.debugMode },
+                set: { store.config.debugMode = $0; store.saveConfig() }
+            ))
+        }
     }
 
     private func pickFolderBookmark(title: String) -> Data? {

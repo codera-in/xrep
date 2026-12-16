@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>XRep Studio: simple layout</title>
+<style>
+  :root { --bg:#f6f8fa; --panel:#fff; --line:#d0d7de; --text:#1f2328; --muted:#656d76; --blue:#2563eb; --green:#1a7f37; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --bg:#0d1117; --panel:#161b22; --line:#30363d; --text:#e6edf3; --muted:#8b949e; --blue:#3b82f6; --green:#3fb950; } }
+  :root[data-theme="dark"] { --bg:#0d1117; --panel:#161b22; --line:#30363d; --text:#e6edf3; --muted:#8b949e; --blue:#3b82f6; --green:#3fb950; }
+  body { margin:0; background:var(--bg); color:var(--text); font:14px/1.45 -apple-system, system-ui, sans-serif; }
+  h2 { font-size:16px; margin:0 0 4px; }
+  .sub { color:var(--muted); font-size:13px; margin:0 0 14px; }
+  .wrap { display:grid; gap:18px; padding:16px; max-width:1100px; margin:0 auto; }
+  @media (min-width:900px) { .wrap { grid-template-columns:1fr 1fr; } }
+  .box { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:14px; }
+  .label { font-size:11px; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); margin-bottom:8px; }
+  .side { display:flex; flex-direction:column; gap:6px; }
+  .side div { padding:8px 10px; border-radius:8px; color:var(--muted); }
+  .side div.on { background:var(--bg); color:var(--text); font-weight:600; }
+  .btn { border:1px solid var(--line); background:transparent; color:var(--text); border-radius:8px; padding:8px 12px; font:inherit; }
+  .btn.primary { background:var(--blue); border-color:var(--blue); color:#fff; }
+  .chip { display:inline-flex; gap:6px; align-items:center; border:1px solid var(--line); border-radius:999px; padding:4px 10px; margin:0 6px 6px 0; }
+  .chip.on { border-color:var(--blue); color:var(--blue); }
+  .step { display:flex; gap:10px; margin:10px 0; }
+  .num { width:24px; height:24px; border-radius:50%; background:var(--bg); border:1px solid var(--line); display:flex; align-items:center; justify-content:center; font-size:12px; flex:none; }
+  .muted { color:var(--muted); font-size:12px; }
+  .draft { border:1px solid var(--line); border-radius:8px; padding:10px; margin-top:8px; font-size:13px; }
+  .badge { font-size:11px; color:var(--green); }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <section class="box" aria-label="Before">
+    <div class="label">Before (today): 7 sidebar items, 6 agents, many toggles</div>
+    <div class="side">
+      <div>Studio (6 agents)</div><div>Growth &amp; Schedules</div><div>Approval Queue (0)</div>
+      <div>Accounts &amp; Personas (2)</div><div>Extension &amp; Settings</div><div>Debug Logs</div><div>How to Use</div>
+    </div>
+    <p class="muted">Drafts go to every account at once. Settings are split across two tabs.</p>
+  </section>
+
+  <section class="box" aria-label="After">
+    <div class="label">After (proposed): 4 items, one job per screen</div>
+    <div class="side">
+      <div class="on">Write</div><div>Review &amp; Send</div><div>Settings</div><div>Logs</div>
+    </div>
+
+    <div class="step"><div class="num">1</div><div>
+      <strong>Write</strong>
+      <div class="muted">Type one idea, or leave it empty to draft from your recent work.</div>
+      <div class="draft">Idea (optional)</div>
+      <div style="margin-top:8px">
+        <span class="chip on">X · Personal</span><span class="chip">LinkedIn (off for now)</span>
+      </div>
+      <button class="btn primary" style="margin-top:8px">Make 3 drafts</button>
+    </div></div>
+
+    <div class="step"><div class="num">2</div><div>
+      <strong>Review &amp; Send</strong>
+      <div class="muted">Pick a draft, edit it, then send it to X. Nothing posts until you press Post on X.</div>
+      <button class="btn primary" style="margin-top:8px">Send to X</button>
+      <button class="btn" style="margin-top:8px">Copy</button>
+    </div></div>
+
+    <div class="step"><div class="num">3</div><div>
+      <strong>Settings</strong>
+      <div class="muted">Keys, mode (Dry Run is the default), daily limits. Advanced options are collapsed.</div>
+    </div></div>
+
+    <p class="badge">Safe default: Dry Run. Automation stays off.</p>
+  </section>
+
+</div>
+</body>
+</html>

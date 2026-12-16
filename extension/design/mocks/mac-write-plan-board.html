@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Plan board mock</title>
+<style>
+  :root { --bg:#f6f8fa; --panel:#fff; --line:#d0d7de; --text:#1f2328; --muted:#656d76; --blue:#2563eb; --green:#1a7f37; --amber:#9a6700; --field:#f6f8fa; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --bg:#0d1117; --panel:#161b22; --line:#30363d; --text:#e6edf3; --muted:#8b949e; --blue:#3b82f6; --green:#3fb950; --amber:#d29922; --field:#0d1117; } }
+  :root[data-theme="dark"] { --bg:#0d1117; --panel:#161b22; --line:#30363d; --text:#e6edf3; --muted:#8b949e; --blue:#3b82f6; --green:#3fb950; --amber:#d29922; --field:#0d1117; }
+  body { margin:0; background:var(--bg); color:var(--text); font:14px/1.45 -apple-system, system-ui, sans-serif; }
+  .wrap { max-width:980px; margin:0 auto; padding:16px; display:grid; gap:28px; }
+  h1 { font-size:18px; margin:0; } h2 { font-size:14px; margin:0 0 8px; }
+  .muted { color:var(--muted); font-size:12px; }
+  .screen { background:var(--panel); border:1px solid var(--line); border-radius:12px; overflow:hidden; }
+  .bar { display:grid; gap:8px; padding:12px; border-bottom:1px solid var(--line); background:var(--field); }
+  .line { display:flex; gap:8px; align-items:center; flex-wrap:wrap; font-size:12px; }
+  .field { border:1px solid var(--line); background:var(--panel); border-radius:6px; padding:5px 8px; font-size:12px; }
+  .grow { flex:1; min-width:200px; }
+  .chip { border:1px solid var(--line); border-radius:999px; padding:2px 10px; font-size:12px; }
+  .chip.on { background:var(--blue); border-color:var(--blue); color:#fff; }
+  .btn { border:1px solid var(--line); background:transparent; color:var(--text); border-radius:6px; padding:5px 12px; font:inherit; font-size:12px; }
+  .btn.primary { background:var(--blue); border-color:var(--blue); color:#fff; font-weight:600; }
+  .btn[disabled] { opacity:.45; }
+  .spacer { flex:1; }
+  .steps { display:flex; gap:6px; font-size:11px; } .steps span { padding:2px 8px; border-radius:999px; border:1px solid var(--line); color:var(--muted); } .steps .now { border-color:var(--blue); color:var(--blue); font-weight:600; } .steps .done { color:var(--green); border-color:var(--green); }
+  .rows { padding:4px 12px 12px; }
+  .r { display:grid; grid-template-columns:96px 1fr auto; gap:10px; padding:9px 0; border-top:1px solid var(--line); align-items:start; font-size:13px; }
+  .r:first-child { border-top:0; }
+  .date b { display:block; font-size:12px; } .date span { font-size:11px; color:var(--muted); }
+  .angle { font-weight:600; font-size:13px; }
+  .post { font-size:12px; color:var(--muted); margin-top:4px; border-left:3px solid var(--line); padding-left:8px; }
+  .tag { font-size:11px; color:var(--muted); }
+  .st { font-size:11px; font-weight:600; white-space:nowrap; }
+  .ok { color:var(--green); } .warn { color:var(--amber); }
+  .empty { padding:28px 12px; text-align:center; color:var(--muted); font-size:13px; }
+  ul { margin:4px 0 0; padding-left:18px; font-size:13px; } li { margin:3px 0; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div>
+    <h1>Write as a plan board: set up on top, the plan fills in below</h1>
+    <div class="muted">One screen, three moments. The action button is always in the top bar, at the end of the line you just filled. Each row is one post and moves Angle → Draft → Scheduled in place.</div>
+  </div>
+
+  <!-- State 1 -->
+  <div>
+    <h2>1 · Set up</h2>
+    <div class="screen">
+      <div class="bar">
+        <div class="steps"><span class="now">1 Plan</span><span>2 Angles</span><span>3 Drafts</span><span>4 Schedule</span></div>
+        <div class="line"><span class="field grow">DPDP act is coming in. Will people take privacy seriously, or will it be a law nobody practices?</span></div>
+        <div class="line">
+          <span class="chip">X · Personal</span><span class="chip">LinkedIn · Personal</span><span class="chip on">LinkedIn EasyDP</span>
+          <span class="muted">·</span><span class="chip">1 post</span><span class="chip on">7 days</span><span class="chip">10</span><span class="chip">20</span><span class="chip">30</span>
+          <span class="muted">at 09:30 ·</span><span class="muted">ideas from</span><span class="field">Hook Lab ▾</span>
+          <span class="spacer"></span><button class="btn primary">Suggest 7 angles →</button>
+        </div>
+        <div class="muted">Writes as EasyDP (bio + voice from Settings → Accounts). Your topic only; repo work is not used.</div>
+      </div>
+      <div class="empty">Thu 18 Dec → Wed 24 Dec · 7 empty slots appear here.<br>Suggest angles, or click a slot to type your own.</div>
+    </div>
+  </div>
+
+  <!-- State 2 -->
+  <div>
+    <h2>2 · Angles in place (edit, remove, or redo one)</h2>
+    <div class="screen">
+      <div class="bar">
+        <div class="steps"><span class="done">1 Plan ✓</span><span class="now">2 Angles</span><span>3 Drafts</span><span>4 Schedule</span></div>
+        <div class="line"><span class="muted">LinkedIn EasyDP · 7 days · Hook Lab</span><span class="spacer"></span><button class="btn">↻ New angles</button><button class="btn primary">Write 7 drafts →</button></div>
+      </div>
+      <div class="rows">
+        <div class="r"><div class="date"><b>Thu 18 Dec</b><span>09:30 · Question</span></div><div class="angle">Will your customers ever ask what you did with their data?</div><span class="tag">✎ ↻ ✕</span></div>
+        <div class="r"><div class="date"><b>Fri 19 Dec</b><span>09:30 · Hot Take</span></div><div class="angle">Most businesses will treat DPDP like GST in 2017: ignore it until the first notice</div><span class="tag">✎ ↻ ✕</span></div>
+        <div class="r"><div class="date"><b>Sat 20 Dec</b><span>09:30 · List</span></div><div class="angle">5 things a WhatsApp seller must change before May 2027</div><span class="tag">✎ ↻ ✕</span></div>
+        <div class="r"><div class="date"><b>… 4 more</b><span></span></div><div class="muted">one row per date</div><span></span></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- State 3 -->
+  <div>
+    <h2>3 · Drafts written into the same rows, then scheduled</h2>
+    <div class="screen">
+      <div class="bar">
+        <div class="steps"><span class="done">1 Plan ✓</span><span class="done">2 Angles ✓</span><span class="done">3 Drafts ✓</span><span class="now">4 Schedule</span></div>
+        <div class="line"><span class="muted">7 drafts · 2 scheduled · 5 to go</span><span class="spacer"></span><button class="btn">Clear plan</button><button class="btn primary">Schedule all 5 on Zernio →</button></div>
+      </div>
+      <div class="rows">
+        <div class="r"><div class="date"><b>Thu 18 Dec</b><span>09:30 · Question</span></div>
+          <div><div class="angle">Will your customers ever ask what you did with their data?</div><div class="post">From May 2027 your customers can ask you what personal data you hold about them, and you have to answer…</div></div>
+          <span class="st ok">Scheduled ✓</span></div>
+        <div class="r"><div class="date"><b>Fri 19 Dec</b><span>09:30 · Hot Take</span></div>
+          <div><div class="angle">Most businesses will treat DPDP like GST in 2017…</div><div class="post">Unpopular opinion: most small businesses won't touch DPDP until the first notice lands…</div></div>
+          <span class="st warn">Draft · ✎ Edit · Schedule</span></div>
+        <div class="r"><div class="date"><b>… 5 more</b><span></span></div><div class="muted">click a row to open the full draft and edit it</div><span></span></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="screen" style="padding:12px">
+    <h2>Why this is clearer</h2>
+    <ul>
+      <li>The button is always in the top bar, right after what you just set, and its label says the next step and the count (Suggest 7 angles → Write 7 drafts → Schedule all 5).</li>
+      <li>The step strip shows where you are. Nothing appears above the button.</li>
+      <li>One row per post, per date, all the way through: you never jump to another tab to find your drafts. Review &amp; Send still lists them too.</li>
+      <li>Persona: the line under the bar says whose voice it writes in. Research: "ideas from" picks the agent (Mix spreads them).</li>
+      <li>"1 post" shows a single row with a time picker instead of dates.</li>
+    </ul>
+  </div>
+</div>
+</body>
+</html>

@@ -39,6 +39,12 @@ describe('scraper filters', () => {
     expect(filterTweet(baseTweet, baseFilters, new Set(), new Set(), nowMs)).toBe(true);
   });
 
+  it('leaves posts under 5 minutes old alone (X labels fast replies as spam)', () => {
+    const at = (minutesAgo: number) => new Date(nowMs - minutesAgo * 60_000).toISOString();
+    expect(filterTweet({ ...baseTweet, timestampIso: at(1) }, baseFilters, new Set(), new Set(), nowMs)).toBe(false);
+    expect(filterTweet({ ...baseTweet, timestampIso: at(6) }, baseFilters, new Set(), new Set(), nowMs)).toBe(true);
+  });
+
   it('rejects promoted, already-replied, cooldown, and blocked-word tweets', () => {
     expect(filterTweet({ ...baseTweet, isPromoted: true }, baseFilters, new Set(), new Set(), nowMs)).toBe(false);
     expect(filterTweet(baseTweet, baseFilters, new Set(['1001']), new Set(), nowMs)).toBe(false);

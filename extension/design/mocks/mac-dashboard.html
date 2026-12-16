@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>XRep dashboard mock</title>
+<style>
+  :root { --bg:#f6f8fa; --panel:#fff; --line:#d0d7de; --text:#1f2328; --muted:#656d76; --blue:#2563eb; --green:#1a7f37; --amber:#9a6700; --red:#cf222e; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --bg:#0d1117; --panel:#161b22; --line:#30363d; --text:#e6edf3; --muted:#8b949e; --blue:#3b82f6; --green:#3fb950; --amber:#d29922; --red:#f85149; } }
+  :root[data-theme="dark"] { --bg:#0d1117; --panel:#161b22; --line:#30363d; --text:#e6edf3; --muted:#8b949e; --blue:#3b82f6; --green:#3fb950; --amber:#d29922; --red:#f85149; }
+  body { margin:0; background:var(--bg); color:var(--text); font:14px/1.45 -apple-system, system-ui, sans-serif; }
+  .wrap { max-width:960px; margin:0 auto; padding:16px; display:grid; gap:14px; }
+  .label { font-size:11px; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); margin-bottom:6px; }
+  h2 { font-size:16px; margin:0; }
+  .muted { color:var(--muted); font-size:12px; }
+  .grid { display:grid; gap:12px; grid-template-columns:1fr 1fr; }
+  @media (min-width:800px) { .grid { grid-template-columns:repeat(4,1fr); } }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:12px; }
+  .big { font-size:26px; font-weight:650; margin-top:2px; }
+  .ok { color:var(--green); } .warn { color:var(--amber); } .bad { color:var(--red); }
+  .row { display:flex; justify-content:space-between; gap:10px; padding:8px 0; border-top:1px solid var(--line); font-size:13px; }
+  .row:first-child { border-top:0; }
+  .btn { border:1px solid var(--line); background:transparent; color:var(--text); border-radius:8px; padding:6px 10px; font:inherit; font-size:13px; }
+  .btn.primary { background:var(--blue); border-color:var(--blue); color:#fff; }
+  .pill { font-size:11px; padding:2px 8px; border-radius:999px; border:1px solid var(--line); color:var(--muted); }
+  .two { display:grid; gap:12px; grid-template-columns:1fr; }
+  @media (min-width:800px) { .two { grid-template-columns:1.4fr 1fr; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div style="display:flex;justify-content:space-between;align-items:center">
+    <h2>Dashboard</h2>
+    <span class="muted">Dry Run · Automation off · Chrome connected</span>
+  </div>
+
+  <div class="grid">
+    <div class="card"><div class="label">Waiting for review</div><div class="big">3</div><div class="muted">drafts in Review &amp; Send</div></div>
+    <div class="card"><div class="label">Posted today (X)</div><div class="big">0 / 1</div><div class="muted">daily cap, X · Personal</div></div>
+    <div class="card"><div class="label">Spent today</div><div class="big">$0.04</div><div class="muted">$1.20 in the last 30 days</div></div>
+    <div class="card"><div class="label">Extension</div><div class="big ok">Live</div><div class="muted">bridge 127.0.0.1:4789</div></div>
+  </div>
+
+  <div class="two">
+    <section class="card">
+      <div class="label">Next step</div>
+      <div class="row"><span>Review 3 drafts for X · Personal</span><button class="btn primary">Open Review</button></div>
+      <div class="row"><span>Keys saved (Anthropic, Jev)</span><span class="ok">OK</span></div>
+      <div class="row"><span>Reply budget</span><span class="warn">Paused</span></div>
+    </section>
+
+    <section class="card">
+      <div class="label">Recent problems</div>
+      <div class="row"><span>No key saved (drafter)</span><span class="muted">9:28 PM</span></div>
+      <div class="row"><span>Draft refused by budget</span><span class="muted">9:28 PM</span></div>
+      <div class="muted" style="margin-top:8px">Full history: Logs</div>
+    </section>
+  </div>
+
+  <section class="card">
+    <div class="label">Accounts</div>
+    <div class="row"><span>X · Personal</span><span>0 / 1 posts · Dry Run</span></div>
+    <div class="row"><span>LinkedIn · Personal <span class="pill">off for now</span></span><span class="muted">not drafted</span></div>
+  </section>
+</div>
+</body>
+</html>

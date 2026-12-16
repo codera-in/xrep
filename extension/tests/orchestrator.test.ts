@@ -53,12 +53,14 @@ function setupChromeEnv(options?: {
       create: async (name: string, info: unknown) => {
         alarms[name] = info;
       },
+      getAll: async () =>
+        Object.entries(alarms).map(([name, info]) => ({ name, scheduledTime: (info as { when?: number })?.when ?? 0 })),
       onAlarm: {
         addListener: (fn: (a: { name: string }) => void) => alarmListeners.push(fn),
       },
     },
     tabs: {
-      get: async (id: number) => ({ id, status: 'complete' }),
+      get: async (id: number) => ({ id, status: 'complete', url: 'https://x.com/home' }),
       update: async (id: number) => ({ id, status: 'complete' }),
       create: async () => ({ id: 99, status: 'complete' }),
       query: async () => [{ id: 88, status: 'complete' }],
@@ -139,8 +141,8 @@ describe('orchestrator & background', () => {
       ...DEFAULT_CONFIG,
       enabled: true,
       mode: 'auto',
-      anthropicApiKey: 'sk-ant-test',
-      typesafeApiKey: 'ts-test',
+      anthropicKeySaved: true,
+      typesafeKeySaved: true,
       activeHoursStart: 0,
       activeHoursEnd: 23,
     });
@@ -148,7 +150,7 @@ describe('orchestrator & background', () => {
     vi.stubGlobal(
       'fetch',
       vi.fn().mockImplementation(async (url: string) => {
-        if (url.includes('typesafe.ai')) {
+        if (url.includes('/jev/systemone')) {
           return {
             ok: true,
             json: async () => ({
@@ -184,7 +186,7 @@ describe('orchestrator & background', () => {
     await saveConfig({
       ...DEFAULT_CONFIG,
       enabled: true,
-      anthropicApiKey: 'sk-ant-test',
+      anthropicKeySaved: true,
     });
     await runCycle('manual');
     const logs = await getLogs();
@@ -195,7 +197,7 @@ describe('orchestrator & background', () => {
     setupChromeEnv();
     await saveConfig({
       ...DEFAULT_CONFIG,
-      anthropicApiKey: 'sk-ant-test',
+      anthropicKeySaved: true,
       dailyPost: { ...DEFAULT_CONFIG.dailyPost, enabled: true, varyWithClaude: true },
       engagement: {
         replyToMentionsEnabled: true,
@@ -243,8 +245,8 @@ describe('orchestrator & background', () => {
     setupChromeEnv();
     await saveConfig({
       ...DEFAULT_CONFIG,
-      anthropicApiKey: 'sk-ant-test',
-      typesafeApiKey: 'ts-test',
+      anthropicKeySaved: true,
+      typesafeKeySaved: true,
     });
     vi.stubGlobal(
       'fetch',
@@ -266,7 +268,7 @@ describe('orchestrator & background', () => {
   });
 
   it('handles background/index.ts runtime messages and alarms', async () => {
-    const { alarmListeners, messageListeners, installListeners } = setupChromeEnv();
+    const { alarms, alarmListeners, messageListeners, installListeners } = setupChromeEnv();
     await saveConfig({ ...DEFAULT_CONFIG, enabled: true, dailyPost: { ...DEFAULT_CONFIG.dailyPost, enabled: true } });
     await saveStats({
       date: '2026-12-05',
@@ -289,7 +291,16 @@ describe('orchestrator & background', () => {
     const state = (await callMsg({ type: 'GET_STATE' })) as { stats: { status: string } };
     expect(state.stats.status).toBe('idle');
 
+    // "Next" times come from the real alarms, even after a cycle saved stats without them.
+    alarms['xrep_handshake'] = { when: 1_900_000_000_000 };
+    const withAlarm = (await callMsg({ type: 'GET_STATE' })) as { stats: { nextHandshakeAt?: number } };
+    expect(withAlarm.stats.nextHandshakeAt).toBe(1_900_000_000_000);
+
+    // Approved posts are collected by the desktop poll; it must exist, and survive automation being off.
+    expect(alarms['xrep_desktop_poll']).toBeDefined();
     await callMsg({ type: 'SET_ENABLED', enabled: false });
+    await callMsg({ type: 'GET_STATE' });
+    expect(alarms['xrep_desktop_poll']).toBeDefined();
     await callMsg({ type: 'CONFIG_UPDATED' });
     await callMsg({ type: 'DISCARD_QUEUED', id: 'nonexistent' });
     await callMsg({ type: 'TEST_API_KEY', apiKey: 'k', model: 'm' });
@@ -310,7 +321,7 @@ describe('orchestrator & background', () => {
     await saveConfig({
       ...DEFAULT_CONFIG,
       mode: 'approval',
-      anthropicApiKey: 'sk-ant-test',
+      anthropicKeySaved: true,
     });
     vi.stubGlobal(
       'fetch',
@@ -326,7 +337,7 @@ describe('orchestrator & background', () => {
     await saveConfig({
       ...DEFAULT_CONFIG,
       mode: 'dry_run',
-      anthropicApiKey: 'sk-ant-test',
+      anthropicKeySaved: true,
     });
     await runCycle('manual');
     logs = await getLogs();
@@ -337,7 +348,8 @@ describe('orchestrator & background', () => {
     setupChromeEnv({ followerResponse: { ok: true, followers: 900000 } });
     await saveConfig({
       ...DEFAULT_CONFIG,
-      anthropicApiKey: 'sk-ant-test',
+      analyticsEnabled: true, // follower-range filter is an analytics feature; off by default
+      anthropicKeySaved: true,
     });
     await runCycle('manual');
     let logs = await getLogs();
@@ -346,7 +358,8 @@ describe('orchestrator & background', () => {
     setupChromeEnv({ followerResponse: { ok: true, followers: 2000 } });
     await saveConfig({
       ...DEFAULT_CONFIG,
-      anthropicApiKey: 'sk-ant-test',
+      analyticsEnabled: true,
+      anthropicKeySaved: true,
     });
     vi.stubGlobal(
       'fetch',
@@ -362,11 +375,11 @@ describe('orchestrator & background', () => {
 
   it('handles empty scan, post failure, daily cap, and 4-5 days/week skip', async () => {
     setupChromeEnv({ scanResponse: { ok: true, tweets: [] } });
-    await saveConfig({ ...DEFAULT_CONFIG, enabled: true, anthropicApiKey: 'sk-ant-test', activeHoursStart: 0, activeHoursEnd: 23 });
+    await saveConfig({ ...DEFAULT_CONFIG, enabled: true, anthropicKeySaved: true, activeHoursStart: 0, activeHoursEnd: 23 });
     await runCycle('manual');
 
     setupChromeEnv({ postResponse: { ok: false, reason: 'rate_limited', message: 'Rate limited' } });
-    await saveConfig({ ...DEFAULT_CONFIG, enabled: true, anthropicApiKey: 'sk-ant-test', activeHoursStart: 0, activeHoursEnd: 23 });
+    await saveConfig({ ...DEFAULT_CONFIG, enabled: true, anthropicKeySaved: true, activeHoursStart: 0, activeHoursEnd: 23 });
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => ({ content: [{ type: 'text', text: 'hi 🙌' }] }) }));
     await runCycle('manual');
 
@@ -389,14 +402,14 @@ describe('orchestrator & background', () => {
 
   it('covers alarm mention/follow-back rolls, missing key, and empty mentions/follow-back', async () => {
     setupChromeEnv();
-    await saveConfig({ ...DEFAULT_CONFIG, enabled: true, anthropicApiKey: '' });
+    await saveConfig({ ...DEFAULT_CONFIG, enabled: true, anthropicKeySaved: false });
     await runCycle('manual');
 
     setupChromeEnv({ scanResponse: { ok: true, tweets: [] }, followBackResponse: { ok: true, followedHandles: [] } });
     await saveConfig({
       ...DEFAULT_CONFIG,
       enabled: true,
-      anthropicApiKey: 'sk-ant-test',
+      anthropicKeySaved: true,
       activeHoursStart: 0,
       activeHoursEnd: 23,
       engagement: { replyToMentionsEnabled: true, maxMentionRepliesPerDay: 20, followBackEnabled: true, maxFollowBacksPerDay: 12 },
@@ -423,7 +436,7 @@ describe('orchestrator & background', () => {
     await saveConfig({
       ...DEFAULT_CONFIG,
       enabled: true,
-      anthropicApiKey: 'sk-ant-test',
+      anthropicKeySaved: true,
       activeHoursStart: (h + 2) % 24,
       activeHoursEnd: (h + 4) % 24,
       dailyPost: { ...DEFAULT_CONFIG.dailyPost, template: '' },
@@ -434,7 +447,7 @@ describe('orchestrator & background', () => {
     await saveConfig({
       ...DEFAULT_CONFIG,
       enabled: true,
-      anthropicApiKey: 'sk-ant-test',
+      anthropicKeySaved: true,
       dailyPost: { ...DEFAULT_CONFIG.dailyPost, template: 'Hello builders 🚀', varyWithClaude: false },
     });
     expect((await runDailyPost('manual')).ok).toBe(false);
@@ -468,7 +481,7 @@ describe('orchestrator & background', () => {
     expect((await runFollowBackCycle()).ok).toBe(true);
 
     (chrome.tabs.query as unknown) = async () => [];
-    await saveConfig({ ...DEFAULT_CONFIG, reuseBackgroundTab: false, anthropicApiKey: 'sk-ant-test' });
+    await saveConfig({ ...DEFAULT_CONFIG, reuseBackgroundTab: false, anthropicKeySaved: true });
     await runCycle('manual');
   });
 
@@ -477,7 +490,7 @@ describe('orchestrator & background', () => {
     await saveConfig({
       ...DEFAULT_CONFIG,
       enabled: true,
-      anthropicApiKey: 'sk-ant-test',
+      anthropicKeySaved: true,
       activeHoursStart: 0,
       activeHoursEnd: 23,
       handshake: { ...DEFAULT_CONFIG.handshake, enabled: true, followOnConnect: true },
@@ -510,13 +523,14 @@ describe('orchestrator & background', () => {
     await saveConfig({
       ...DEFAULT_CONFIG,
       enabled: true,
-      anthropicApiKey: 'sk-ant-test',
+      anthropicKeySaved: true,
       handshake: { ...DEFAULT_CONFIG.handshake, enabled: true },
     });
     const rateLimited = await runHandshakeCycle('manual');
     expect(rateLimited.ok).toBe(false);
     expect((rlStore['xrep_config'] as { enabled: boolean; handshake: { enabled: boolean } }).enabled).toBe(false);
-    expect((rlStore['xrep_config'] as { enabled: boolean; handshake: { enabled: boolean } }).handshake.enabled).toBe(false);
+    // The pause switches Automation off only; the owner's Handshake switch stays as it was.
+    expect((rlStore['xrep_config'] as { enabled: boolean; handshake: { enabled: boolean } }).handshake.enabled).toBe(true);
     expect((rlStore['xrep_stats'] as { cooldownUntil?: number }).cooldownUntil).toBeGreaterThan(Date.now());
   });
 
@@ -526,6 +540,7 @@ describe('orchestrator & background', () => {
     });
     await saveConfig({
       ...DEFAULT_CONFIG,
+      analyticsEnabled: true, // analytics is off by default; this test covers the feature when on
       xHandle: '@sedhu_dev',
       engagement: { ...DEFAULT_CONFIG.engagement, followerSyncEnabled: true },
     });
@@ -570,7 +585,7 @@ describe('orchestrator & background', () => {
     const { store } = setupChromeEnv();
     await saveConfig({
       ...DEFAULT_CONFIG,
-      anthropicApiKey: 'sk-ant-test',
+      anthropicKeySaved: true,
       productPosts: {
         ...DEFAULT_CONFIG.productPosts!,
         enabled: true,
@@ -628,5 +643,25 @@ describe('orchestrator & background', () => {
     ]);
     expect(radarRes.ok).toBe(true);
     expect(radarRes.report?.items[0].title).toContain('@bigfounder');
+  });
+});
+
+describe('daily check-in through Zernio', () => {
+  it('Chrome never posts the check-in when it goes through Zernio', async () => {
+    const { store, alarms } = setupChromeEnv();
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    await saveConfig({
+      ...DEFAULT_CONFIG,
+      enabled: true,
+      anthropicKeySaved: true,
+      dailyPost: { ...DEFAULT_CONFIG.dailyPost, enabled: true, template: 'Hello builders', via: 'zernio' },
+    });
+    const res = await runDailyPost('manual');
+    expect(res.ok).toBe(true);
+    expect(res.message).toContain('Zernio');
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(DAILY_POST_ALARM_NAME in alarms).toBe(false);
+    expect((store['xrep_stats'] as { nextDailyPostAt?: number }).nextDailyPostAt).toBeUndefined();
   });
 });

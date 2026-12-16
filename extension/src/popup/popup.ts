@@ -1,3 +1,4 @@
+import { executionDetail } from '../shared/executionLine';
 import { clearLogs } from '../shared/storage';
 import type { DailyStats, DesktopBridgeStatus, ExtensionConfig, QueuedPost, QueuedReply, ReplyLogEntry } from '../shared/types';
 
@@ -13,6 +14,12 @@ interface StateResponse {
 const enabledToggle = document.getElementById('enabledToggle') as HTMLInputElement;
 const enabledLabel = document.getElementById('enabledLabel') as HTMLSpanElement;
 const modeBadge = document.getElementById('modeBadge') as HTMLSpanElement;
+// Build stamp from the manifest, so it is clear whether Chrome is running the latest build.
+const buildVersionEl = document.getElementById('buildVersion');
+if (buildVersionEl && typeof chrome.runtime.getManifest === 'function') {
+  const manifest = chrome.runtime.getManifest();
+  buildVersionEl.textContent = manifest.version_name ?? manifest.version;
+}
 const alertBox = document.getElementById('alertBox') as HTMLDivElement;
 
 const quotaText = document.getElementById('quotaText') as HTMLElement;
@@ -36,15 +43,27 @@ const mentionsStatusText = document.getElementById('mentionsStatusText') as HTML
 const followBackCountText = document.getElementById('followBackCountText') as HTMLSpanElement;
 const lastFollowBackText = document.getElementById('lastFollowBackText') as HTMLDivElement;
 const followBackStatusText = document.getElementById('followBackStatusText') as HTMLDivElement;
-const productPostsCountText = document.getElementById('productPostsCountText') as HTMLSpanElement | null;
-const lastProductPostText = document.getElementById('lastProductPostText') as HTMLSpanElement | null;
-const nextProductPostText = document.getElementById('nextProductPostText') as HTMLSpanElement | null;
 const desktopBridgeBadge = document.getElementById('desktopBridgeBadge') as HTMLSpanElement | null;
 const desktopBridgeExecs = document.getElementById('desktopBridgeExecs') as HTMLDivElement | null;
 const pollDesktopBtn = document.getElementById('pollDesktopBtn') as HTMLButtonElement | null;
 
 const statusPill = document.getElementById('statusPill') as HTMLDivElement;
-const runNowBtn = document.getElementById('runNowBtn') as HTMLButtonElement;
+type RunNowTrack = 'replies' | 'handshake' | 'checkin' | 'mentions' | 'followBack';
+const runButtons = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-run-track]'));
+/** The track whose Run now button was clicked, until its run finishes. */
+let activeTrack: RunNowTrack | null = null;
+
+/** Disables every Run now button while any track runs; the clicked one reads "Running…". */
+function updateRunButtons(cycleRunning: boolean): void {
+  for (const btn of runButtons) {
+    const mine = btn.dataset.runTrack === activeTrack;
+    btn.disabled = cycleRunning || activeTrack !== null;
+    btn.textContent = mine ? 'Running…' : btn.dataset.label ?? 'Run now';
+    btn.classList.toggle('busy', mine);
+  }
+}
+/** The last reply from Run or Poll, shown in the status line until the popup closes. */
+let lastActionMessage = '';
 const openOptionsBtn = document.getElementById('openOptionsBtn') as HTMLButtonElement;
 const queueCount = document.getElementById('queueCount') as HTMLSpanElement;
 const liveProgressCard = document.getElementById('liveProgressCard') as HTMLDivElement;
@@ -89,15 +108,15 @@ function escapeHtml(s: string): string {
 function render(state: StateResponse): void {
   const { config, stats, logs, queue } = state;
 
-  enabledToggle.checked = false;
-  enabledToggle.disabled = true;
-  enabledLabel.textContent = 'Safe Copilot';
+  enabledToggle.checked = Boolean(config.enabled);
+  enabledToggle.disabled = false;
+  enabledLabel.textContent = 'Automation';
 
-  modeBadge.textContent = 'Manual Only';
+  const modeName = config.mode === 'dry_run' ? 'Dry Run' : config.mode === 'approval' ? 'Approval' : 'Live';
+  modeBadge.textContent = config.enabled ? `${modeName} · on` : `${modeName} · off`;
 
+  updateRunButtons(stats.status === 'running');
   if (stats.status === 'running') {
-    runNowBtn.disabled = true;
-    runNowBtn.textContent = 'Running...';
     alertBox.style.display = 'none';
     liveProgressCard.style.display = 'block';
     const pct = stats.runProgress ?? 10;
@@ -105,10 +124,8 @@ function render(state: StateResponse): void {
     livePercentText.textContent = `${pct}%`;
     liveProgressBar.style.width = `${pct}%`;
   } else {
-    runNowBtn.disabled = false;
-    runNowBtn.textContent = 'Run 1 Now';
     liveProgressCard.style.display = 'none';
-    if (!config.anthropicApiKey.trim()) {
+    if (!config.anthropicKeySaved) {
       alertBox.style.display = 'block';
       alertBox.textContent = 'Add your Anthropic Claude API key in Settings to get started.';
     } else if (
@@ -163,15 +180,9 @@ function render(state: StateResponse): void {
     ? formatNextRun(stats.nextFollowBackAt)
     : 'Off';
 
-  if (productPostsCountText && lastProductPostText && nextProductPostText) {
-    productPostsCountText.textContent = `${stats.productPostsSent ?? 0} / 2`;
-    lastProductPostText.textContent = formatLastTime(stats.lastProductPostAt);
-    nextProductPostText.textContent = config.productPosts?.enabled
-      ? formatNextRun(stats.nextProductPostAt)
-      : 'Off';
-  }
-
-  statusPill.textContent = `Status: ${stats.status === 'running' ? stats.runStep || 'Running...' : stats.statusMessage || 'Idle'}`;
+  // Show the run's own reply and the real status together, so a result such as "No eligible posts" is visible.
+  const realStatus = `Status: ${stats.status === 'running' ? stats.runStep || 'Running...' : stats.statusMessage || 'Idle'}`;
+  statusPill.textContent = lastActionMessage ? `${lastActionMessage} · ${realStatus}` : realStatus;
   const totalQueued = queue.length + (state.postQueue?.length ?? 0);
   queueCount.textContent = totalQueued > 0 ? `(${totalQueued})` : '';
 
@@ -184,7 +195,10 @@ function render(state: StateResponse): void {
     } else if (ds.recentExecutions.length > 0) {
       desktopBridgeExecs.innerHTML = ds.recentExecutions
         .slice(0, 3)
-        .map((e) => `<div>${escapeHtml(e.accountLabel)} · ${escapeHtml(e.action)} · <span style="color:${e.ok ? 'var(--green)' : 'var(--red)'}">${e.ok ? 'ok' : 'err'}</span></div>`)
+        .map(
+          (e) =>
+            `<div title="${escapeHtml(e.message ?? '')}">${escapeHtml(e.accountLabel)} · ${escapeHtml(e.action)} · <span style="color:${e.ok ? 'var(--green)' : 'var(--red)'}">${e.ok ? 'ok' : 'err'}</span> <span style="color:var(--muted)">${escapeHtml(executionDetail(e))}</span></div>`,
+        )
         .join('');
     } else {
       desktopBridgeExecs.textContent = 'Polling 127.0.0.1:4789 every 1m';
@@ -209,6 +223,7 @@ function render(state: StateResponse): void {
           <span class="muted">${sentAt} · <span class="outcome ${l.outcome}">${l.outcome}</span></span>
         </div>
         <div class="muted" style="margin-top:2px;">${escapeHtml(l.replyText)}</div>
+        ${l.outcome === 'failed' && l.error ? `<div style="margin-top:2px; color:#f87171; font-size:11px;">Why: ${escapeHtml(l.error)}</div>` : ''}
       </a>`;
         },
       )
@@ -236,26 +251,42 @@ enabledToggle.addEventListener('change', async () => {
   await refresh();
 });
 
-runNowBtn.addEventListener('click', async () => {
-  runNowBtn.disabled = true;
-  runNowBtn.textContent = 'Running...';
-  if (!pollTimer) {
-    pollTimer = window.setInterval(() => {
-      refresh().catch(() => {});
-    }, 600);
-  }
-  try {
-    await chrome.runtime.sendMessage({ type: 'RUN_NOW' });
-    await refresh();
-  } finally {
-    if (pollTimer) {
-      clearInterval(pollTimer);
-      pollTimer = undefined;
+// One Run now button per track card. One track runs at a time; the others wait.
+for (const btn of runButtons) {
+  btn.addEventListener('click', async () => {
+    const track = btn.dataset.runTrack as RunNowTrack;
+    const resultEl = document.getElementById(`runResult-${track}`);
+    activeTrack = track;
+    updateRunButtons(false);
+    if (resultEl) resultEl.textContent = '';
+    if (!pollTimer) {
+      pollTimer = window.setInterval(() => {
+        refresh().catch(() => {});
+      }, 600);
     }
-    runNowBtn.disabled = false;
-    runNowBtn.textContent = 'Run 1 Now';
-  }
-});
+    try {
+      const reply = (await chrome.runtime.sendMessage({ type: 'RUN_TRACK_NOW', track })) as
+        | { ok?: boolean; message?: string }
+        | undefined;
+      if (resultEl) {
+        resultEl.textContent = reply?.message ?? 'No reply from XRep.';
+        resultEl.classList.toggle('failed', reply?.ok === false);
+      }
+    } catch (err) {
+      if (resultEl) {
+        resultEl.textContent = err instanceof Error ? err.message : String(err);
+        resultEl.classList.add('failed');
+      }
+    } finally {
+      if (pollTimer) {
+        clearInterval(pollTimer);
+        pollTimer = undefined;
+      }
+      activeTrack = null;
+      await refresh().catch(() => {});
+    }
+  });
+}
 
 openOptionsBtn.addEventListener('click', () => {
   chrome.runtime.openOptionsPage();

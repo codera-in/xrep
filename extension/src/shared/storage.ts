@@ -1,3 +1,4 @@
+import { bridgeUrlFor } from './bridge';
 import type {
   DailyStats,
   ExtensionConfig,
@@ -51,7 +52,8 @@ export const DEFAULT_CONFIG: ExtensionConfig = {
     minLikes: 0,
     maxAgeHours: 12,
     minFollowers: 200,
-    maxFollowers: 25000,
+    // X labels AI-written replies under large accounts as "llm slop"; stay with smaller ones.
+    maxFollowers: 10000,
     authorCooldownHours: 48,
     blockedWords: [
       'giveaway',
@@ -80,7 +82,7 @@ export const DEFAULT_CONFIG: ExtensionConfig = {
     windowStart: '19:30',
     windowEnd: '21:30',
     template:
-      "If you're in tech— Developer, Designer, Founder, AI enthusiast, or just building cool stuff... Let's connect 🚀",
+      'building in public, one small ship at a time. always happy to swap notes with other devs, designers and founders 🚀',
     varyWithClaude: true,
   },
   productPosts: {
@@ -94,6 +96,7 @@ export const DEFAULT_CONFIG: ExtensionConfig = {
     productsText: '',
     manualNotes: '',
   },
+  analyticsEnabled: false,
   engagement: {
     replyToMentionsEnabled: false,
     maxMentionRepliesPerDay: 20,
@@ -147,10 +150,70 @@ export function randomIntInclusive(min: number, max: number, randomFn = Math.ran
   return Math.floor(randomFn() * (hi - lo + 1)) + lo;
 }
 
-export async function getConfig(): Promise<ExtensionConfig> {
+const REMOTE_TTL_MS = 2000;
+
+/**
+ * Settings sync with the Mac app over the local bridge. Off under vitest, so that a test run
+ * never overwrites the owner's real settings on a running Mac app.
+ */
+let bridgeSyncEnabled = (import.meta as unknown as { env?: { MODE?: string } }).env?.MODE !== 'test';
+export function setBridgeSyncForTests(enabled: boolean): void {
+  bridgeSyncEnabled = enabled;
+  remoteCache = null;
+}
+
+let remoteCache: { at: number; value: ExtensionConfig | null } | null = null;
+
+async function readRemoteConfig(baseUrl: string): Promise<ExtensionConfig | null> {
+  if (!bridgeSyncEnabled) return null;
+  const now = Date.now();
+  if (remoteCache && now - remoteCache.at < REMOTE_TTL_MS) return remoteCache.value;
+  let value: ExtensionConfig | null = null;
+  try {
+    const res = await fetch(`${baseUrl}/settings`);
+    if (res.ok) {
+      const body = (await res.json()) as (Partial<ExtensionConfig> & { keysSaved?: Record<string, boolean> }) | null;
+      if (body && typeof body === 'object' && Object.keys(body).length > 0) {
+        const { keysSaved, ...settings } = body;
+        value = mergeStoredConfig({
+          ...settings,
+          anthropicKeySaved: keysSaved?.anthropicApiKey === true,
+          typesafeKeySaved: keysSaved?.typesafeApiKey === true,
+        });
+      }
+    }
+  } catch {
+    value = null;
+  }
+  remoteCache = { at: now, value };
+  return value;
+}
+
+/** The local copy, used when the Mac app is not reachable or has no settings yet. */
+async function readLocalConfig(): Promise<ExtensionConfig> {
   const res = await chrome.storage.local.get(STORAGE_KEYS.CONFIG);
   const stored = res[STORAGE_KEYS.CONFIG] as Partial<ExtensionConfig> | undefined;
+  // With the Mac app unreachable, a key's presence is unknown, so report none. With sync off (tests and
+  // offline builds) the local copy is the only source, so its flags are used as saved.
+  return mergeStoredConfig(
+    stored && {
+      ...stored,
+      anthropicKeySaved: bridgeSyncEnabled ? false : stored.anthropicKeySaved === true,
+      typesafeKeySaved: bridgeSyncEnabled ? false : stored.typesafeKeySaved === true,
+    },
+  );
+}
+
+/** The owner's settings: from the Mac app when it is running, otherwise the local copy. */
+export async function getConfig(): Promise<ExtensionConfig> {
+  const local = await readLocalConfig();
+  const remote = await readRemoteConfig(bridgeUrlFor(local));
+  return remote ?? local;
+}
+
+function mergeStoredConfig(stored: Partial<ExtensionConfig> | undefined): ExtensionConfig {
   if (!stored) return { ...DEFAULT_CONFIG };
+  // Keys are never kept on the extension side (see ExtensionConfig.anthropicApiKey).
   const migratedModel =
     !stored.claudeModel || stored.claudeModel === 'claude-3-5-haiku-latest'
       ? 'claude-haiku-4-5'
@@ -158,6 +221,11 @@ export async function getConfig(): Promise<ExtensionConfig> {
   return {
     ...DEFAULT_CONFIG,
     ...stored,
+    anthropicApiKey: '',
+    typesafeApiKey: '',
+    anthropicKeySaved: stored.anthropicKeySaved === true,
+    typesafeKeySaved: stored.typesafeKeySaved === true,
+    analyticsEnabled: stored.analyticsEnabled === true,
     claudeModel: migratedModel,
     filters: { ...DEFAULT_CONFIG.filters, ...(stored.filters ?? {}) },
     typingSpeed: { ...DEFAULT_CONFIG.typingSpeed, ...(stored.typingSpeed ?? {}) },
@@ -168,8 +236,56 @@ export async function getConfig(): Promise<ExtensionConfig> {
   };
 }
 
+/** Saves the local copy and sends the whole config to the Mac app. A missing Mac app keeps the local copy. */
+/**
+ * Sends the whole config to the Mac app (keys included, so the Mac app can put them in the Keychain).
+ * Once the Mac app has accepted it, the local copy keeps no keys. If the Mac app is not running, the
+ * local copy is kept as it was and Claude and Jev stay unavailable until the next save.
+ */
 export async function saveConfig(config: ExtensionConfig): Promise<void> {
-  await chrome.storage.local.set({ [STORAGE_KEYS.CONFIG]: config });
+  remoteCache = null;
+  // The availability flags come from the Mac app. They are never sent back or kept.
+  const settings: Partial<ExtensionConfig> = { ...config };
+  delete settings.anthropicKeySaved;
+  delete settings.typesafeKeySaved;
+
+  let savedToMac = false;
+  if (bridgeSyncEnabled) {
+    try {
+      const res = await fetch(`${bridgeUrlFor(config)}/settings`, {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(settings),
+      });
+      savedToMac = res.ok;
+    } catch {
+      savedToMac = false;
+    }
+  }
+  remoteCache = null;
+
+  const local: ExtensionConfig = savedToMac ? { ...config, anthropicApiKey: '', typesafeApiKey: '' } : config;
+  await chrome.storage.local.set({ [STORAGE_KEYS.CONFIG]: local });
+}
+
+/**
+ * Changes a few fields of the settings without touching the rest. It applies `change` to the Mac
+ * app's latest settings (fresh, not cached) and saves those. Saving a whole copy read earlier used to
+ * switch tracks back off that the owner had turned on in the Mac app meanwhile. If the Mac app is not
+ * reachable, only the local copy changes, so a stale or default copy never overwrites its settings.
+ */
+export async function updateConfig(change: (config: ExtensionConfig) => void): Promise<ExtensionConfig> {
+  const local = await readLocalConfig();
+  remoteCache = null;
+  const latest = await readRemoteConfig(bridgeUrlFor(local));
+  if (latest) {
+    change(latest);
+    await saveConfig(latest);
+    return latest;
+  }
+  change(local);
+  await chrome.storage.local.set({ [STORAGE_KEYS.CONFIG]: local });
+  return local;
 }
 
 export async function ensureTodayStats(config: ExtensionConfig, now = new Date()): Promise<DailyStats> {
@@ -214,9 +330,16 @@ export async function ensureTodayStats(config: ExtensionConfig, now = new Date()
     lastAnyActionAt: existing?.lastAnyActionAt,
     cooldownUntil: existing?.cooldownUntil,
     managedTabId: existing?.managedTabId,
+    managedWindowId: existing?.managedWindowId,
   };
   await chrome.storage.local.set({ [STORAGE_KEYS.STATS]: fresh });
   return fresh;
+}
+
+/** Today's stats as stored, without creating a new day (for reporting counts to the Mac app). */
+export async function getStoredStats(): Promise<DailyStats | undefined> {
+  const res = await chrome.storage.local.get(STORAGE_KEYS.STATS);
+  return res[STORAGE_KEYS.STATS] as DailyStats | undefined;
 }
 
 export async function saveStats(stats: DailyStats): Promise<void> {

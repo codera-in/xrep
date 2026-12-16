@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Settings Cleanup</title>
+<style>
+  :root { --bg:#f4f5f7; --card:#ffffff; --ink:#14161a; --muted:#6b7280; --line:#e2e4e9; --accent:#2563eb; --accent-ink:#ffffff; --soft:#eef3ff; --new:#16a34a; --dup:#dc2626; --dup-bg:#fdecec; --move:#b45309; --move-bg:#fdf3e2; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) { --bg:#0f1115; --card:#181b21; --ink:#e8eaee; --muted:#9aa3b2; --line:#2a2f38; --accent:#60a5fa; --accent-ink:#0b1220; --soft:#1b2333; --new:#4ade80; --dup:#f87171; --dup-bg:#3a1a1a; --move:#fbbf24; --move-bg:#352810; }
+  }
+  :root[data-theme="dark"] { --bg:#0f1115; --card:#181b21; --ink:#e8eaee; --muted:#9aa3b2; --line:#2a2f38; --accent:#60a5fa; --accent-ink:#0b1220; --soft:#1b2333; --new:#4ade80; --dup:#f87171; --dup-bg:#3a1a1a; --move:#fbbf24; --move-bg:#352810; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:14px/1.45 -apple-system, system-ui, sans-serif; }
+  main { padding:16px; max-width:1200px; margin:0 auto; }
+  h1 { font-size:18px; margin:0 0 4px; }
+  h2 { font-size:15px; margin:24px 0 8px; }
+  .lede { color:var(--muted); margin:0 0 12px; }
+  .legend { display:flex; flex-wrap:wrap; gap:10px; font-size:12px; color:var(--muted); margin-bottom:8px; }
+  .grid { display:grid; gap:14px; grid-template-columns:1fr; }
+  @media (min-width: 900px) { .grid { grid-template-columns:repeat(3, 1fr); } }
+  .panel { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px; min-width:0; }
+  .tab { font-size:13px; font-weight:600; margin:0 0 2px; }
+  .sub { font-size:12px; color:var(--muted); margin:0 0 8px; }
+  .sec { border:1px solid var(--line); border-radius:10px; padding:8px 10px; margin-top:8px; background:var(--bg); }
+  .sec h3 { font-size:12px; margin:0 0 4px; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); }
+  .row { font-size:13px; padding:3px 6px; border-radius:6px; margin:2px 0; overflow-wrap:anywhere; }
+  .dup { background:var(--dup-bg); color:var(--dup); text-decoration:line-through; }
+  .dup small, .move small { text-decoration:none; display:block; font-size:11px; }
+  .move { background:var(--move-bg); color:var(--move); }
+  .new { color:var(--new); font-weight:600; }
+  .chip { display:inline-block; font-size:11px; padding:1px 7px; border-radius:999px; }
+  .chip.d { background:var(--dup-bg); color:var(--dup); }
+  .chip.m { background:var(--move-bg); color:var(--move); }
+  .chip.n { background:var(--soft); color:var(--new); }
+  .note { font-size:12px; color:var(--muted); margin-top:10px; }
+  ul.changes { margin:6px 0 0; padding-left:18px; font-size:13px; }
+  ul.changes li { margin:4px 0; }
+  .tabsbar { display:flex; gap:4px; flex-wrap:wrap; margin:6px 0 10px; }
+  .tabsbar span { font-size:12px; padding:4px 10px; border-radius:6px; border:1px solid var(--line); background:var(--card); }
+  .tabsbar span.on { background:var(--accent); color:var(--accent-ink); border-color:transparent; }
+</style>
+</head>
+<body>
+<main>
+  <h1>XRep Studio: Settings cleanup</h1>
+  <p class="lede">Every setting lives in one place. Your identity (handle, bio, persona) lives only on the account. Old copies that silently overwrote your choices are removed.</p>
+  <div class="legend">
+    <span><span class="chip d">duplicate</span> removed, the other copy stays</span>
+    <span><span class="chip m">conflicts</span> overwrote another setting every few seconds</span>
+    <span><span class="chip n">new / moved</span></span>
+  </div>
+
+  <h2>Before</h2>
+  <div class="tabsbar"><span class="on">Essentials</span><span>Accounts</span><span>Keys, folders &amp; bridge</span></div>
+  <div class="grid">
+    <section class="panel">
+      <p class="tab">Essentials</p>
+      <div class="sec"><h3>API &amp; Schedule</h3>
+        <div class="row">Anthropic key · Save · Test</div>
+        <div class="row">Claude model</div>
+        <div class="row">Jev key · Save · Test</div>
+        <div class="row">Operating mode · Automation</div>
+        <div class="row dup">Your X handle<small>also on the X account in Accounts</small></div>
+        <div class="row">Reuse background tab</div>
+        <div class="row">Daily target · Active hours · Delays · Typing speed</div>
+      </div>
+      <div class="sec"><h3>Quotas &amp; Daily Posts</h3>
+        <div class="row">Check-in · Mentions · Follow-back · Handshake + queries</div>
+      </div>
+      <div class="sec"><h3>Product Posts</h3>
+        <div class="row">On · Mode · Windows · Products</div>
+        <div class="row dup">Manual session notes<small>also in Keys, folders &amp; bridge</small></div>
+      </div>
+      <div class="sec"><h3>Niches, Bio &amp; Persona</h3>
+        <div class="row">Discovery source · Niches · Communities</div>
+        <div class="row dup">Your bio<small>also on the X account</small></div>
+        <div class="row dup">Reply persona<small>also on the X account</small></div>
+        <div class="row">Blocked words · Max age · Min likes · Cooldown · Skip replies</div>
+      </div>
+      <div class="sec"><h3>Analytics (off)</h3><div class="row">Follower counts</div></div>
+    </section>
+
+    <section class="panel">
+      <p class="tab">Accounts</p>
+      <p class="sub">X Personal · LinkedIn Personal · LinkedIn Page</p>
+      <div class="sec"><h3>X Personal</h3>
+        <div class="row">Platform · Type · Label</div>
+        <div class="row">Handle or LinkedIn URL</div>
+        <div class="row">Assigned repos · Posts/day · Replies/day</div>
+        <div class="row">Background / Bio</div>
+        <div class="row">Persona &amp; voice</div>
+      </div>
+      <p class="note">Studio uses these. Auto-replies used the Essentials copies instead, so the two drifted apart.</p>
+    </section>
+
+    <section class="panel">
+      <p class="tab">Keys, folders &amp; bridge</p>
+      <div class="sec"><h3>API Keys &amp; Cost</h3>
+        <div class="row dup">Anthropic key<small>also on Essentials</small></div>
+        <div class="row dup">Jev key<small>also on Essentials</small></div>
+        <div class="row dup">Claude model<small>a second model: Studio used this one, replies used the other</small></div>
+        <div class="row">Usage today · 30 days · Budget alert</div>
+      </div>
+      <div class="sec"><h3>Bridge</h3>
+        <div class="row">Extension status</div>
+        <div class="row move">Dry Run switch<small>overwrote Operating mode</small></div>
+        <div class="row">Debug mode</div>
+      </div>
+      <div class="sec"><h3>Migrated Extension Fine-Tuning</h3>
+        <div class="row move">Discovery source<small>overwrote the Essentials value</small></div>
+        <div class="row move">Min / max followers · Max post age · Cooldown<small>overwrote the Essentials values</small></div>
+        <div class="row dup">LinkedIn approval-only<small>never read by anything</small></div>
+      </div>
+      <div class="sec"><h3>Folders</h3><div class="row">Work · Claude · Antigravity · Test scan</div></div>
+      <div class="sec"><h3>Notes</h3><div class="row dup">Manual session notes<small>second copy</small></div></div>
+    </section>
+  </div>
+
+  <h2>After</h2>
+  <div class="tabsbar"><span class="on">Accounts</span><span>Automation</span><span>Keys &amp; folders</span></div>
+  <div class="grid">
+    <section class="panel">
+      <p class="tab">Accounts <span class="chip n">first tab</span></p>
+      <p class="sub">Who you are. The only place for handle, bio and persona.</p>
+      <div class="sec"><h3>X Personal</h3>
+        <div class="row">Label</div>
+        <div class="row">X handle <span class="new">@imsedhu</span></div>
+        <div class="row">Bio / what you're building</div>
+        <div class="row">Persona &amp; voice</div>
+        <div class="row">Assigned repos · Posts/day · Replies/day</div>
+        <div class="row">Save Account</div>
+      </div>
+      <p class="note">Saving the X account also updates what auto-replies use, so Studio and the extension always share one handle, bio and persona. The LinkedIn accounts stay as they are.</p>
+    </section>
+
+    <section class="panel">
+      <p class="tab">Automation <span class="chip n">was Essentials</span></p>
+      <p class="sub">What XRep does on X, and when.</p>
+      <div class="sec"><h3>Run</h3>
+        <div class="row">Automation on/off</div>
+        <div class="row">Mode: Auto-Post · Approval · Dry Run <span class="new">(the only dry-run control)</span></div>
+        <div class="row">Run in a separate background window</div>
+      </div>
+      <div class="sec"><h3>Schedule</h3>
+        <div class="row">Daily target · Active hours · Delays · Typing speed</div>
+      </div>
+      <div class="sec"><h3>Tracks</h3>
+        <div class="row">Daily check-in · Mentions · Follow-back · Handshake + queries</div>
+        <div class="row">Product posts · Windows · Products</div>
+      </div>
+      <div class="sec"><h3>What to reply to</h3>
+        <div class="row">Discovery source · Niches · Communities</div>
+        <div class="row">Blocked words · Max age · Min likes · Cooldown · Skip replies</div>
+      </div>
+      <div class="sec"><h3>Analytics (off)</h3><div class="row">Follower counts</div></div>
+      <div class="sec"><h3>Footer</h3><div class="row">Reload · Save Settings</div></div>
+    </section>
+
+    <section class="panel">
+      <p class="tab">Keys &amp; folders</p>
+      <p class="sub">Set up once.</p>
+      <div class="sec"><h3>Claude &amp; Jev</h3>
+        <div class="row">Anthropic key · Save · Test · "Saved in Keychain"</div>
+        <div class="row">Jev key · Save · Test</div>
+        <div class="row">Claude model <span class="new">(one, used by Studio and replies)</span></div>
+        <div class="row">Usage today · 30 days · Budget alert</div>
+      </div>
+      <div class="sec"><h3>Context folders</h3>
+        <div class="row">Work · Claude · Antigravity · Test scan</div>
+        <div class="row">Session notes <span class="new">(one copy, used by Studio and product posts)</span></div>
+      </div>
+      <div class="sec"><h3>Bridge</h3>
+        <div class="row">Extension status · Debug mode</div>
+      </div>
+    </section>
+  </div>
+
+  <h2>What changes</h2>
+  <ul class="changes">
+    <li><strong>Handle, bio, persona:</strong> removed from Essentials. The X account in Accounts is the only place, and saving it updates the extension too.</li>
+    <li><strong>API keys:</strong> one place (Keys &amp; folders), with Save and Test. The plain key fields that held the key in memory are gone.</li>
+    <li><strong>Claude model:</strong> one picker. Studio and auto-replies use the same model.</li>
+    <li><strong>"Migrated Extension Fine-Tuning" and the Dry Run switch:</strong> removed. They overwrote your discovery source, filters and mode every time the bridge ran. Mode and filters live only on Automation.</li>
+    <li><strong>Session notes:</strong> one copy instead of two.</li>
+    <li><strong>Tabs:</strong> Accounts · Automation · Keys &amp; folders. Every value you set today is kept.</li>
+  </ul>
+</main>
+</body>
+</html>

@@ -1,4 +1,12 @@
 import type { FollowerCountResult, FollowerScanResult, ScanResult, TweetCandidate, TweetFilters } from '../shared/types';
+import {
+  POST_ARTICLE_SELECTOR,
+  countFromLabel,
+  engagementButton,
+  postTextElement,
+  textWithoutComposer,
+  timestampFromPostId,
+} from './xDom';
 
 const interceptedFollowersByHandle = new Map<string, number>();
 const interceptedFollowerList = new Map<string, string>();
@@ -38,6 +46,23 @@ if (typeof window !== 'undefined') {
   });
 }
 
+const CHALLENGE_PHRASES = ['verify your identity', 'unusual login activity', 'arkose', 'confirm you are human'];
+const RATE_LIMIT_PHRASES = ['rate limit exceeded', 'you are unable to follow more people'];
+
+/** Lower-cased page text, leaving out posts, the reply box and anything typed. */
+export function pageTextOutsidePosts(doc: Document = document): string {
+  if (!doc.body) return '';
+  const parts: string[] = [];
+  const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const parent = node.parentElement;
+    if (!parent || parent.closest('article, [data-composer], textarea, [contenteditable="true"], script, style')) continue;
+    const text = node.textContent?.trim();
+    if (text) parts.push(text);
+  }
+  return parts.join(' ').toLowerCase();
+}
+
 export function detectPageIssue(): { reason: 'logged_out' | 'challenge' | 'rate_limited'; message: string } | null {
   const path = window.location.pathname.toLowerCase();
   if (path.includes('/login') || path.includes('/i/flow/login')) {
@@ -50,27 +75,27 @@ export function detectPageIssue(): { reason: 'logged_out' | 'challenge' | 'rate_
     };
   }
 
-  const bodyText = document.body?.innerText?.toLowerCase() ?? '';
-  if (
-    bodyText.includes('verify your identity') ||
-    bodyText.includes('unusual login activity') ||
-    bodyText.includes('arkose') ||
-    bodyText.includes('confirm you are human')
-  ) {
+  // Only X's own interface text counts. Posts are left out: builders post about rate limits and
+  // identity checks, and one such post used to switch automation off.
+  const pageText = pageTextOutsidePosts();
+  const challengePhrase = CHALLENGE_PHRASES.find((p) => pageText.includes(p));
+  if (challengePhrase) {
     return {
       reason: 'challenge',
-      message: 'X verification/CAPTCHA detected. Paused for safety.',
+      message: `X verification/CAPTCHA detected ("${challengePhrase}"). Paused for safety.`,
     };
   }
 
-  if (
-    bodyText.includes('rate limit exceeded') ||
-    bodyText.includes('you are unable to follow more people') ||
-    bodyText.includes('something went wrong. try reloading')
-  ) {
+  const limitPhrase = RATE_LIMIT_PHRASES.find((p) => pageText.includes(p));
+  // "Something went wrong" also shows in sidebar boxes that failed to load; it only matters when
+  // the timeline itself shows no posts.
+  const timelineFailed =
+    pageText.includes('something went wrong. try reloading') &&
+    document.querySelectorAll(POST_ARTICLE_SELECTOR).length === 0;
+  if (limitPhrase || timelineFailed) {
     return {
       reason: 'rate_limited',
-      message: 'X rate limit or temporary restriction detected. Paused.',
+      message: `X rate limit or temporary restriction detected ("${limitPhrase ?? 'something went wrong'}"). Paused.`,
     };
   }
 
@@ -98,6 +123,9 @@ export function parseCompactNumber(raw: string | null | undefined): number {
   return Math.round(num);
 }
 
+/** Posts younger than this are left alone, so XRep never replies within moments of a post going up. */
+export const MIN_POST_AGE_MS = 5 * 60 * 1000;
+
 export function filterTweet(
   tweet: TweetCandidate,
   filters: TweetFilters,
@@ -119,6 +147,12 @@ export function filterTweet(
   if (cooldownHandles.has(tweet.authorHandle.toLowerCase())) return false;
   if (tweet.likeCount < filters.minLikes) return false;
 
+  // X labels replies fired off seconds after a stranger posts as "fast reply spam"; let posts settle.
+  if (tweet.timestampIso) {
+    const postMs = Date.parse(tweet.timestampIso);
+    if (!Number.isNaN(postMs) && nowMs - postMs < MIN_POST_AGE_MS) return false;
+  }
+
   if (filters.maxAgeHours > 0) {
     if (!tweet.timestampIso) return false;
     const postMs = Date.parse(tweet.timestampIso);
@@ -138,7 +172,6 @@ export function filterTweet(
 
 function extractTweetFromArticle(article: Element): TweetCandidate | null {
   // Check for promoted/ad indicator
-  const articleText = article.textContent ?? '';
   const isPromoted = Array.from(article.querySelectorAll('span')).some(
     (sp) => sp.textContent?.trim() === 'Ad' || sp.textContent?.trim() === 'Promoted',
   );
@@ -154,23 +187,30 @@ function extractTweetFromArticle(article: Element): TweetCandidate | null {
   const tweetId = match[2];
   const url = `https://x.com/${authorHandle}/status/${tweetId}`;
 
-  const textEl = article.querySelector('[data-testid="tweetText"]');
+  const textEl = postTextElement(article);
   const text = textEl?.textContent?.trim() ?? '';
   if (!text) return null;
 
   const userNameEl = article.querySelector('[data-testid="User-Name"]');
   const authorName = userNameEl?.querySelector('span')?.textContent?.trim() ?? authorHandle;
 
+  // The new layout has no <time>; the post id encodes when it was posted.
   const timeEl = article.querySelector('time');
-  const timestampIso = timeEl?.getAttribute('datetime') ?? '';
+  const timestampIso = timeEl?.getAttribute('datetime') || timestampFromPostId(tweetId);
 
-  const likeEl = article.querySelector('[data-testid="like"]');
-  const likeCount = parseCompactNumber(likeEl?.textContent);
+  const likeEl = engagementButton(article, 'like');
+  const likeCount = likeEl?.hasAttribute('data-engagement-action')
+    ? countFromLabel(likeEl.getAttribute('aria-label'))
+    : parseCompactNumber(likeEl?.textContent);
 
-  const replyEl = article.querySelector('[data-testid="reply"]');
-  const replyCount = parseCompactNumber(replyEl?.textContent);
+  const replyEl = engagementButton(article, 'reply');
+  const replyCount = replyEl?.hasAttribute('data-engagement-action')
+    ? countFromLabel(replyEl.getAttribute('aria-label'))
+    : parseCompactNumber(replyEl?.textContent);
 
-  const isReply = articleText.includes('Replying to @');
+  // On a post's own page the reply box sits inside the post, and its "Replying to @…" line is not
+  // part of the post, so leave the composer out when deciding whether this post is itself a reply.
+  const isReply = textWithoutComposer(article).includes('Replying to @');
 
   return {
     tweetId,
@@ -190,6 +230,12 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+/** Scroll-and-read rounds per scan, and how many eligible posts end a scan early. */
+const SCAN_ROUNDS = 6;
+const SCAN_TARGET_CANDIDATES = 5;
+/** 600 ms polls to wait for X to render the first posts after the page opens (25 × 600 ms = 15 s). */
+const TIMELINE_WAIT_POLLS = 25;
+
 export async function scrapeTweets(
   filters: TweetFilters,
   excludeTweetIds: string[],
@@ -200,37 +246,63 @@ export async function scrapeTweets(
     return { ok: false, reason: issue.reason, message: issue.message };
   }
 
-  // Wait briefly for timeline articles to render, then do a gentle human scroll
-  for (let i = 0; i < 6; i++) {
-    if (document.querySelectorAll('article[data-testid="tweet"]').length > 0) break;
+  // Wait for timeline articles to render; X can take several seconds, longer in a background tab.
+  for (let i = 0; i < TIMELINE_WAIT_POLLS; i++) {
+    if (document.querySelectorAll(POST_ARTICLE_SELECTOR).length > 0) break;
     await sleep(600);
   }
+  if (document.querySelectorAll(POST_ARTICLE_SELECTOR).length === 0) {
+    return {
+      ok: true,
+      tweets: [],
+      diagnostics: `X showed no posts on ${location.pathname} after ${Math.round((TIMELINE_WAIT_POLLS * 600) / 1000)}s. Is the timeline loading in that tab?`,
+    };
+  }
 
-  window.scrollBy({ top: 350 + Math.random() * 400, behavior: 'smooth' });
-  await sleep(1200 + Math.random() * 800);
-
-  const articles = Array.from(document.querySelectorAll('article[data-testid="tweet"]'));
   const excludeSet = new Set(excludeTweetIds);
   const cooldownSet = new Set(cooldownHandles.map((h) => h.toLowerCase()));
 
   const candidates: TweetCandidate[] = [];
   const seen = new Set<string>();
+  let parsedCount = 0;
+  let unreadable = 0;
+  let replyCount = 0;
+  let oldCount = 0;
 
-  for (const article of articles) {
-    const parsed = extractTweetFromArticle(article);
-    if (!parsed || seen.has(parsed.tweetId)) continue;
-    seen.add(parsed.tweetId);
-
-    if (filterTweet(parsed, filters, excludeSet, cooldownSet)) {
-      const knownFollowers = interceptedFollowersByHandle.get(parsed.authorHandle.toLowerCase());
-      if (typeof knownFollowers === 'number') {
-        parsed.authorFollowers = knownFollowers;
+  // Only a few posts are on screen at once, so read, scroll, and read again until there are enough
+  // candidates or the rounds run out. Each round is a gentle, human-paced scroll.
+  for (let round = 0; round < SCAN_ROUNDS && candidates.length < SCAN_TARGET_CANDIDATES; round++) {
+    for (const article of Array.from(document.querySelectorAll(POST_ARTICLE_SELECTOR))) {
+      const parsed = extractTweetFromArticle(article);
+      if (!parsed) {
+        unreadable += 1;
+        continue;
       }
-      candidates.push(parsed);
+      if (seen.has(parsed.tweetId)) continue;
+      seen.add(parsed.tweetId);
+      parsedCount += 1;
+
+      if (filters.skipReplies && parsed.isReply) replyCount += 1;
+      if (filters.maxAgeHours > 0 && parsed.timestampIso) {
+        const ageHours = (Date.now() - Date.parse(parsed.timestampIso)) / (3600 * 1000);
+        if (ageHours > filters.maxAgeHours) oldCount += 1;
+      }
+
+      if (filterTweet(parsed, filters, excludeSet, cooldownSet)) {
+        const knownFollowers = interceptedFollowersByHandle.get(parsed.authorHandle.toLowerCase());
+        if (typeof knownFollowers === 'number') {
+          parsed.authorFollowers = knownFollowers;
+        }
+        candidates.push(parsed);
+      }
     }
+    window.scrollBy({ top: 700 + Math.random() * 500, behavior: 'smooth' });
+    await sleep(1200 + Math.random() * 800);
   }
 
-  return { ok: true, tweets: candidates };
+  const unreadableNote = parsedCount === 0 && unreadable > 0 ? ` ${unreadable} post cards could not be read (X page layout changed?).` : '';
+  const diagnostics = `Saw ${parsedCount} posts: ${replyCount} replies (skipped), ${oldCount} older than ${filters.maxAgeHours}h, ${candidates.length} eligible.${unreadableNote}`;
+  return { ok: true, tweets: candidates, diagnostics };
 }
 
 export async function scrapeMentions(
@@ -243,11 +315,11 @@ export async function scrapeMentions(
   }
 
   for (let i = 0; i < 6; i++) {
-    if (document.querySelectorAll('article[data-testid="tweet"]').length > 0) break;
+    if (document.querySelectorAll(POST_ARTICLE_SELECTOR).length > 0) break;
     await sleep(600);
   }
 
-  const articles = Array.from(document.querySelectorAll('article[data-testid="tweet"]'));
+  const articles = Array.from(document.querySelectorAll(POST_ARTICLE_SELECTOR));
   const excludeSet = new Set(excludeTweetIds);
   const candidates: TweetCandidate[] = [];
   const seen = new Set<string>();

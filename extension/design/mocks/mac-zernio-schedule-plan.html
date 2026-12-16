@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Schedule and plan mock</title>
+<style>
+  :root { --bg:#f6f8fa; --panel:#fff; --line:#d0d7de; --text:#1f2328; --muted:#656d76; --blue:#2563eb; --green:#1a7f37; --amber:#9a6700; --field:#f6f8fa; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --bg:#0d1117; --panel:#161b22; --line:#30363d; --text:#e6edf3; --muted:#8b949e; --blue:#3b82f6; --green:#3fb950; --amber:#d29922; --field:#0d1117; } }
+  :root[data-theme="dark"] { --bg:#0d1117; --panel:#161b22; --line:#30363d; --text:#e6edf3; --muted:#8b949e; --blue:#3b82f6; --green:#3fb950; --amber:#d29922; --field:#0d1117; }
+  body { margin:0; background:var(--bg); color:var(--text); font:14px/1.45 -apple-system, system-ui, sans-serif; }
+  .wrap { max-width:980px; margin:0 auto; padding:16px; display:grid; gap:24px; }
+  h1 { font-size:18px; margin:0; } h2 { font-size:15px; margin:0 0 6px; } h3 { font-size:13px; margin:0 0 6px; color:var(--muted); font-weight:600; }
+  .label { font-size:11px; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); margin-bottom:6px; }
+  .muted { color:var(--muted); font-size:12px; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:12px; display:grid; gap:8px; }
+  .compare { display:grid; gap:14px; grid-template-columns:1fr; }
+  @media (min-width:820px) { .compare { grid-template-columns:1fr 1fr; } }
+  .field { border:1px solid var(--line); background:var(--field); border-radius:6px; padding:4px 8px; color:var(--text); font-size:12px; display:inline-block; }
+  .btns { display:flex; gap:6px; flex-wrap:wrap; align-items:center; }
+  .btn { border:1px solid var(--line); background:transparent; color:var(--text); border-radius:6px; padding:3px 10px; font:inherit; font-size:12px; }
+  .btn.primary { background:var(--blue); border-color:var(--blue); color:#fff; }
+  .btn[disabled] { opacity:.5; }
+  .ok { color:var(--green); } .warn { color:var(--amber); }
+  .new { outline:2px dashed var(--blue); outline-offset:3px; border-radius:6px; }
+  .pill { font-size:11px; font-weight:600; padding:1px 8px; border-radius:999px; background:rgba(99,102,241,.25); }
+  .post { border:1px solid var(--line); border-radius:6px; padding:8px; font-size:13px; background:var(--field); }
+  .foot { display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; font-size:12px; }
+  table { border-collapse:collapse; width:100%; font-size:12px; } td { border-top:1px solid var(--line); padding:5px 4px; }
+  ul { margin:4px 0 0; padding-left:18px; font-size:13px; } li { margin:3px 0; }
+  a { color:var(--blue); text-decoration:none; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div>
+    <h1>Schedule on Zernio for each account, at a time you pick, for days ahead</h1>
+    <div class="muted">XRep Studio. Dashed outline = new or changed. No Copy &amp; Open on accounts connected in Zernio.</div>
+  </div>
+
+  <div>
+    <div class="label">1 · Settings → Accounts → LinkedIn EasyDP</div>
+    <div class="compare">
+      <div><h3>Before</h3><div class="card">
+        <div class="field">LinkedIn profile or admin URL: linkedin.com/company/easydp/admin/</div>
+        <div class="muted">(nothing links this account to Zernio)</div>
+      </div></div>
+      <div><h3>After</h3><div class="card">
+        <div class="field">LinkedIn profile or admin URL: linkedin.com/company/easydp/admin/</div>
+        <div class="btns new"><span class="muted">Zernio account:</span><span class="field">EasyDP (LinkedIn page) ▾</span><button class="btn">Refresh</button></div>
+        <div class="muted new">Lists the accounts connected in this platform's Zernio account. Connect the EasyDP page in Zernio first.</div>
+      </div></div>
+    </div>
+  </div>
+
+  <div>
+    <div class="label">2 · Review &amp; Send → a draft</div>
+    <div class="compare">
+      <div><h3>Before</h3><div class="card">
+        <div><span class="pill">LinkedIn Page · New</span> <b>Shipping review cycles, edge cases…</b></div>
+        <div class="post">Over the past sprint, we've focused on hardening our platform…</div>
+        <div class="foot"><span class="muted">1126 chars · LinkedIn: you post it yourself</span>
+          <span class="btns"><button class="btn">Discard</button><button class="btn primary">Copy &amp; Open LinkedIn</button></span></div>
+      </div></div>
+      <div><h3>After</h3><div class="card">
+        <div><span class="pill new">LinkedIn EasyDP</span> <b>5 DPDP questions every seller should answer</b></div>
+        <div class="post">Do you know which of your customers said yes to WhatsApp messages, and when?…</div>
+        <div class="btns new"><span class="muted">Post at</span><span class="field">Thu 18 Dec · 09:30</span><button class="btn">Pick a time for me</button></div>
+        <div class="foot"><span class="muted">412 chars · Question</span>
+          <span class="btns"><button class="btn">Discard</button><button class="btn primary new">Schedule on Zernio · LinkedIn EasyDP</button></span></div>
+        <div class="foot"><span class="ok new">After: Scheduled on Zernio · LinkedIn EasyDP · Thu 18 Dec 09:30</span><button class="btn">Undo</button></div>
+      </div></div>
+    </div>
+    <div class="card" style="margin-top:10px">
+      <h3>If the account is not linked to a Zernio account yet</h3>
+      <div class="foot"><span class="warn">LinkedIn EasyDP is not linked to Zernio. <a href="#">Link it in Settings → Accounts</a></span>
+        <span class="btns"><button class="btn">Discard</button><button class="btn primary" disabled>Schedule on Zernio · LinkedIn EasyDP</button></span></div>
+    </div>
+  </div>
+
+  <div>
+    <div class="label">3 · Write → plan days ahead</div>
+    <div class="compare">
+      <div><h3>Before</h3><div class="card">
+        <div class="btns"><span class="field">Format: Question ▾</span><button class="btn primary">Generate 10 Hooks</button><button class="btn">Draft Selected Accounts</button></div>
+        <div class="muted">One draft per ticked account, no time.</div>
+      </div></div>
+      <div><h3>After</h3><div class="card">
+        <div class="btns"><span class="field">Format: Question ▾</span><button class="btn primary">Generate 10 Hooks</button><button class="btn">Draft Selected Accounts</button></div>
+        <div class="btns new"><span class="muted">Plan:</span><span class="field">Next 10 days ▾</span><span class="muted">(Just one · Next 7 · Next 10 · Next 20 · Next 30 days)</span></div>
+        <div class="btns new"><span class="muted">Posts per day</span><span class="field">1</span><span class="muted">at</span><span class="field">09:30</span><span class="muted">(the account's post times)</span></div>
+        <div class="muted new">Draft makes 10 drafts for LinkedIn EasyDP, each on a different angle of your topic, one per day at 09:30, skipping times already taken.</div>
+      </div></div>
+    </div>
+    <div class="card" style="margin-top:10px">
+      <h3>Review &amp; Send after a 10-day plan</h3>
+      <div class="foot"><b>LinkedIn EasyDP · 10 drafts · Thu 18 Dec → Sat 27 Dec</b><button class="btn primary new">Schedule all 10 on Zernio</button></div>
+      <table>
+        <tr><td>Thu 18 Dec 09:30</td><td>Do you know which customers said yes, and when?</td></tr>
+        <tr><td>Fri 19 Dec 09:30</td><td>Your WhatsApp list is personal data. Now what?</td></tr>
+        <tr><td>Sat 20 Dec 09:30</td><td>What happens in the 72 hours after a breach?</td></tr>
+        <tr><td class="muted">…</td><td class="muted">7 more, each editable and schedulable on its own</td></tr>
+      </table>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>How it behaves</h2>
+    <ul>
+      <li>Each XRep account is linked to one Zernio account (X @imsedhu, LinkedIn personal, the EasyDP page…). Schedule always posts as that account.</li>
+      <li><b>Post at</b> is a date and time picker. <b>Pick a time for me</b> takes the next free slot from the account's post times.</li>
+      <li>Zernio holds every scheduled post, so they go out on time even if the Mac is off. Undo cancels while it is still scheduled.</li>
+      <li>A plan drafts every post up front; you read, edit or discard each one, then schedule one by one or all at once. Nothing is scheduled without your click.</li>
+      <li>Copy &amp; Open is gone for accounts linked to Zernio. Draft cards show the account's current name.</li>
+    </ul>
+  </div>
+</div>
+</body>
+</html>

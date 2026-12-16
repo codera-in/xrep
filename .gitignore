@@ -1,0 +1,20 @@
+# Claude / se-harness: keep the committed rules, ignore local state
+.claude/*
+!.claude/se-rules/
+.claude/se-rules/.state.json
+.claude/settings.local.json
+/review/
+infra.env
+
+# Build and dependency output
+node_modules/
+extension/dist/
+extension/coverage/
+mac/.build/
+mac/build/
+*.app
+*.dmg
+*.zip
+
+# OS
+.DS_Store

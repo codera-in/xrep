@@ -4,12 +4,15 @@ import XRepMacCore
 struct AccountsView: View {
     @ObservedObject var store: AppStateStore
     @State private var selectedId: String = ""
+    @State private var zernioOptions: [SocialPlatform: [ZernioAccount]] = [:]
+    @State private var loadingZernio = false
+    @State private var zernioNote = ""
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 HStack {
-                    Text("Per-Account Persona, Bio & Repo Isolation")
+                    Text("Who you post as: handle, bio and persona for each account")
                         .font(.headline)
                     Spacer()
                     Button("+ Add Company Page / Account") {
@@ -61,19 +64,33 @@ struct AccountsView: View {
                             }
 
                             TextField("Account Label", text: binding.label)
-                            TextField("Handle or LinkedIn Admin URL", text: binding.targetHandleOrUrl)
+                            if binding.wrappedValue.platform == .x {
+                                TextField("X handle", text: binding.targetHandleOrUrl, prompt: Text("@yourhandle"))
+                            } else {
+                                TextField("LinkedIn profile or admin URL", text: binding.targetHandleOrUrl)
+                            }
 
-                            TextField(
-                                "Assigned Repos (comma-separated, isolated to this account)",
-                                text: Binding(
-                                    get: { binding.wrappedValue.assignedRepos.joined(separator: ", ") },
-                                    set: { binding.wrappedValue.assignedRepos = $0.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty } }
-                                )
-                            )
+                            zernioPicker(binding)
 
+                            RepoPickerField(store: store, chosen: binding.assignedRepos)
+
+                            Toggle("Draft posts for me every day", isOn: binding.autoDraftOn)
                             HStack(spacing: 12) {
-                                Stepper("Posts/Day: \(binding.wrappedValue.dailyPostCap)", value: binding.dailyPostCap, in: 1...10)
-                                Stepper("Replies/Day: \(binding.wrappedValue.dailyReplyCap)", value: binding.dailyReplyCap, in: 0...100)
+                                Stepper("Posts per day: \(binding.wrappedValue.dailyPostCap)", value: binding.dailyPostCap, in: 1...10)
+                                Stepper("Replies per day: \(binding.wrappedValue.dailyReplyCap)", value: binding.dailyReplyCap, in: 0...100)
+                            }
+                            if binding.wrappedValue.autoDraftOn {
+                                TextField(
+                                    "Post times",
+                                    text: Binding(
+                                        // Shows what was typed, even half-typed; invalid times are skipped when drafting.
+                                        get: { (binding.wrappedValue.postTimes ?? binding.wrappedValue.draftTimes).joined(separator: ", ") },
+                                        set: { binding.wrappedValue.postTimes = $0.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) } }
+                                    ),
+                                    prompt: Text("10:00, 20:00")
+                                )
+                                Text("Drafts are made at 08:00 (or when the Mac wakes), one per post time, up to Posts per day. You approve each one in Review & Send.")
+                                    .font(.caption).foregroundStyle(.secondary)
                             }
 
                             Text("Background / Bio (isolated to this account)")
@@ -99,8 +116,9 @@ struct AccountsView: View {
                                     }
                                 }
                                 Spacer()
-                                Button("Save Account Profile") {
-                                    store.saveAccounts()
+                                Button("Save Account") {
+                                    // The X account's handle, bio and persona are also what auto-replies use.
+                                    store.saveAccountsAndIdentity()
                                     store.statusMessage = "Saved \(binding.wrappedValue.label)"
                                 }
                                 .buttonStyle(.borderedProminent)
@@ -114,6 +132,51 @@ struct AccountsView: View {
         }
         .onAppear {
             if selectedId.isEmpty { selectedId = store.accounts.first?.id ?? "" }
+        }
+    }
+
+    /// Which Zernio account this account posts as. The list comes from the platform's Zernio key.
+    @ViewBuilder
+    private func zernioPicker(_ binding: Binding<SocialAccountProfile>) -> some View {
+        let acc = binding.wrappedValue
+        let options = zernioOptions[acc.platform] ?? []
+        // The saved choice as a picker tag: the connection, plus the page when it is a company page.
+        let savedTag = acc.zernioAccountId.map { id in acc.zernioOrganizationUrn.map { "\(id)|\($0)" } ?? id } ?? ""
+        HStack(spacing: 8) {
+            Picker("Zernio account", selection: Binding(
+                get: { savedTag },
+                set: { tag in
+                    let choice = options.first { $0.id == tag }
+                    binding.wrappedValue.zernioAccountId = choice?.accountId
+                    binding.wrappedValue.zernioOrganizationUrn = choice?.organizationUrn
+                    binding.wrappedValue.zernioAccountName = choice?.name
+                    store.saveAccounts()
+                }
+            )) {
+                Text(acc.kind == .companyPage ? "Not linked" : "Default (first connected)").tag("")
+                ForEach(options) { Text($0.name).tag($0.id) }
+                // Keeps the saved choice visible before the list loads.
+                if !savedTag.isEmpty, !options.contains(where: { $0.id == savedTag }) {
+                    Text(acc.zernioAccountName ?? savedTag).tag(savedTag)
+                }
+            }
+            .frame(maxWidth: 360)
+            Button(loadingZernio ? "Loading…" : "Refresh") { Task { await loadZernio(acc.platform) } }
+                .disabled(loadingZernio)
+        }
+        .task(id: acc.platform) { if zernioOptions[acc.platform] == nil { await loadZernio(acc.platform) } }
+        Text(zernioNote.isEmpty ? "Lists the accounts connected in the \(acc.platform.label) Zernio account. Connect a company page in Zernio first, then Refresh." : zernioNote)
+            .font(.caption).foregroundStyle(.secondary)
+    }
+
+    private func loadZernio(_ platform: SocialPlatform) async {
+        loadingZernio = true
+        defer { loadingZernio = false }
+        do {
+            zernioOptions[platform] = try await store.zernioAccounts(platform)
+            zernioNote = ""
+        } catch {
+            zernioNote = "Zernio: \(error.localizedDescription)"
         }
     }
 

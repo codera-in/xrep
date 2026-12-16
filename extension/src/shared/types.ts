@@ -30,6 +30,8 @@ export interface DailyPostConfig {
   windowEnd: string;   // "HH:MM" 24h local
   template: string;
   varyWithClaude: boolean;
+  /** 'zernio': XRep Studio schedules the check-in on Zernio and Chrome never posts it. */
+  via?: 'zernio' | 'chrome';
 }
 
 export interface EngagementConfig {
@@ -82,9 +84,15 @@ export interface ProductPostsConfig {
 export interface ExtensionConfig {
   enabled: boolean;
   mode: OperatingMode;
+  /** Keys are held by the Mac app's Keychain. The extension never keeps one; these fields only carry
+   * a key typed into the options page to the Mac app, and read back as ''. */
   anthropicApiKey: string;
   claudeModel: string;
   typesafeApiKey: string;
+  /** Reported by the Mac app (GET /settings → keysSaved). The extension uses these to decide whether
+   * Claude and Jev are available. Never sent back to the Mac app. */
+  anthropicKeySaved?: boolean;
+  typesafeKeySaved?: boolean;
   dailyTargetMin: number;
   dailyTargetMax: number;
   activeHoursStart: number; // 0-23 local hour
@@ -104,6 +112,11 @@ export interface ExtensionConfig {
   productPosts?: ProductPostsConfig;
   engagement: EngagementConfig;
   handshake: HandshakeConfig;
+  /**
+   * Off by default. Gates follower counts, follower-list scans and the follower sync.
+   * Turn on only when analytics is wanted again; see docs/hld/reply-drafter.md.
+   */
+  analyticsEnabled?: boolean;
 }
 
 export type TrackName =
@@ -157,6 +170,8 @@ export interface DailyStats {
   runProgress?: number;
   runStep?: string;
   managedTabId?: number;
+  /** XRep's own Chrome window, opened behind the owner's, so automation never switches their tabs. */
+  managedWindowId?: number;
 }
 
 export interface TweetCandidate {
@@ -242,8 +257,10 @@ export interface BridgeContext {
 
 export type BackgroundMessage =
   | { type: 'GET_STATE' }
+  | { type: 'DEBUG_LOG'; level: 'ERROR' | 'WARN' | 'INFO' | 'DEBUG'; source: string; message: string }
   | { type: 'SET_ENABLED'; enabled: boolean }
   | { type: 'RUN_NOW' }
+  | { type: 'RUN_TRACK_NOW'; track: 'replies' | 'handshake' | 'checkin' | 'mentions' | 'followBack' }
   | { type: 'RUN_DAILY_POST_NOW' }
   | { type: 'RUN_PRODUCT_POST_NOW'; slot?: PostSlot; format?: PostFormat }
   | { type: 'RUN_MENTIONS_NOW' }
@@ -261,20 +278,41 @@ export type BackgroundMessage =
   | { type: 'TEST_API_KEY'; apiKey: string; model: string }
   | { type: 'TEST_JEV_KEY'; apiKey: string }
   | { type: 'POLL_DESKTOP_NOW' }
-  | { type: 'CONFIG_UPDATED' };
+  | { type: 'CONFIG_UPDATED' }
+  | { type: 'REPLY_BUDGET' }
+  | {
+      type: 'REPLY_DRAFT';
+      platform: 'x' | 'linkedin';
+      accountId: string;
+      postUrl: string;
+      postText: string;
+      authorName: string;
+      existingText: string;
+      profileLabel: string;
+      profileKind: 'personal' | 'company_page';
+    }
+  | { type: 'REPLY_TYPED'; platform: 'x' | 'linkedin'; accountId: string; postUrl: string; charCount: number }
+  /** Has the owner already replied to this post? Also returns their X handle, for checking the page. */
+  | { type: 'REPLY_STATUS'; postUrl: string }
+  /** Asked by the drafter: is XRep's automation driving this tab right now? */
+  | { type: 'IS_AUTOMATION_TAB' };
 
 export type ContentMessage =
   | { type: 'SCAN_TWEETS'; filters: TweetFilters; excludeTweetIds: string[]; cooldownHandles: string[] }
   | { type: 'SCAN_MENTIONS'; excludeTweetIds: string[]; maxAgeHours: number }
   | { type: 'GET_FOLLOWER_COUNT'; handle: string }
   | { type: 'POST_REPLY'; tweetId: string; replyText: string; typingSpeed: TypingSpeedRange; dryRun: boolean }
+  /** Send a reply from X's compose page (x.com/intent/post?in_reply_to=…), already open in the tab. */
+  | { type: 'POST_REPLY_COMPOSE_PAGE'; replyText: string; dryRun: boolean }
   | { type: 'PUBLISH_POST'; postText: string; typingSpeed: TypingSpeedRange; dryRun: boolean }
   | { type: 'FOLLOW_BACK_FOLLOWERS'; maxCount: number; dryRun: boolean }
   | { type: 'FOLLOW_ON_PAGE'; handle: string; dryRun: boolean }
   | { type: 'SCAN_FOLLOWERS'; maxFollowersToScan?: number }
   | { type: 'LI_PUBLISH_POST'; postText: string; dryRun: boolean }
   | { type: 'LI_PUBLISH_COMMENT'; commentText: string; dryRun: boolean }
-  | { type: 'LI_SCAN_FEED' };
+  | { type: 'LI_SCAN_FEED' }
+  /** Whether the page is drawn ('visible') or hidden behind other windows / minimized. */
+  | { type: 'PAGE_VISIBILITY' };
 
 export interface DesktopJob {
   id: string;
@@ -329,7 +367,7 @@ export type FollowerCountResult =
   | { ok: false; message: string };
 
 export type ScanResult =
-  | { ok: true; tweets: TweetCandidate[] }
+  | { ok: true; tweets: TweetCandidate[]; diagnostics?: string }
   | { ok: false; reason: 'logged_out' | 'challenge' | 'rate_limited' | 'error'; message: string };
 
 export type PostResult =

@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Account Repo Picker</title>
+<style>
+  :root { --bg:#f4f5f7; --card:#ffffff; --ink:#14161a; --muted:#6b7280; --line:#e2e4e9; --accent:#2563eb; --accent-ink:#ffffff; --soft:#eef3ff; --chip:#e8eefc; --field:#ffffff; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) { --bg:#0f1115; --card:#1c1f25; --ink:#e8eaee; --muted:#9aa3b2; --line:#30353f; --accent:#60a5fa; --accent-ink:#0b1220; --soft:#1b2333; --chip:#23304a; --field:#15181d; }
+  }
+  :root[data-theme="dark"] { --bg:#0f1115; --card:#1c1f25; --ink:#e8eaee; --muted:#9aa3b2; --line:#30353f; --accent:#60a5fa; --accent-ink:#0b1220; --soft:#1b2333; --chip:#23304a; --field:#15181d; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:14px/1.45 -apple-system, system-ui, sans-serif; }
+  main { padding:16px; max-width:1100px; margin:0 auto; }
+  h1 { font-size:18px; margin:0 0 4px; }
+  h2 { font-size:15px; margin:22px 0 8px; }
+  .lede { color:var(--muted); margin:0 0 12px; }
+  .grid { display:grid; gap:16px; grid-template-columns:1fr; }
+  @media (min-width: 900px) { .grid { grid-template-columns:1fr 1fr; } }
+  .panel { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px; min-width:0; }
+  .label { font-size:12px; color:var(--muted); margin:10px 0 4px; }
+  .field { border:1px solid var(--line); border-radius:7px; padding:7px 9px; background:var(--field); color:var(--muted); font-size:13px; }
+  .field.ink { color:var(--ink); }
+  .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  .chip { display:inline-flex; gap:6px; align-items:center; font-size:12px; padding:3px 9px; border-radius:999px; background:var(--chip); }
+  .chip b { font-weight:400; color:var(--muted); cursor:default; }
+  button { font:inherit; font-size:13px; padding:5px 10px; border-radius:7px; border:1px solid var(--line); background:var(--card); color:var(--ink); }
+  button.primary { background:var(--accent); color:var(--accent-ink); border-color:transparent; }
+  .meta { font-size:12px; color:var(--muted); }
+  .pop { border:1px solid var(--line); border-radius:10px; background:var(--card); margin-top:8px; box-shadow:0 8px 24px rgba(0,0,0,.18); overflow:hidden; }
+  .pop .head { padding:8px; border-bottom:1px solid var(--line); }
+  .item { display:flex; align-items:center; gap:8px; padding:7px 10px; border-bottom:1px solid var(--line); font-size:13px; }
+  .item:last-child { border-bottom:0; }
+  .item .name { flex:1; min-width:0; overflow-wrap:anywhere; }
+  .item .when { font-size:12px; color:var(--muted); white-space:nowrap; }
+  .box { width:15px; height:15px; border:1.5px solid var(--muted); border-radius:4px; flex:none; display:grid; place-items:center; font-size:11px; }
+  .box.on { background:var(--accent); border-color:var(--accent); color:var(--accent-ink); }
+  .sub { font-size:11px; color:var(--muted); }
+  .foot { display:flex; justify-content:space-between; align-items:center; padding:8px 10px; border-top:1px solid var(--line); flex-wrap:wrap; gap:6px; }
+  ul.changes { margin:6px 0 0; padding-left:18px; font-size:13px; }
+  ul.changes li { margin:4px 0; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Accounts: pick repos from the scan</h1>
+  <p class="lede">Each account chooses which of your projects Studio may talk about. The list comes from the scan of your Work folder, refreshed once a day.</p>
+
+  <div class="grid">
+    <section class="panel">
+      <p class="meta"><strong>Before</strong> · LinkedIn · Personal</p>
+      <div class="label">Account label</div>
+      <div class="field ink">LinkedIn · Personal</div>
+      <div class="label">Profile URL</div>
+      <div class="field ink">https://www.linkedin.com/feed/</div>
+      <div class="label">&nbsp;</div>
+      <div class="field">Assigned Repos (comma-separated, isolated to this account)</div>
+      <p class="meta" style="margin-top:8px">You type names from memory. A typo, or a repo outside today's 8 most active, quietly gives this account nothing.</p>
+    </section>
+
+    <section class="panel">
+      <p class="meta"><strong>After</strong> · LinkedIn · Personal</p>
+      <div class="label">Account label</div>
+      <div class="field ink">LinkedIn · Personal</div>
+      <div class="label">Profile URL</div>
+      <div class="field ink">https://www.linkedin.com/feed/</div>
+      <div class="label">Projects this account talks about</div>
+      <div class="row">
+        <span class="chip">easydp-api <b>✕</b></span>
+        <span class="chip">officekit-opensource <b>✕</b></span>
+        <button>Choose…</button>
+      </div>
+      <p class="meta" style="margin-top:6px">None chosen = all your active projects.</p>
+
+      <div class="pop">
+        <div class="head"><div class="field">Search 31 projects</div></div>
+        <div class="item"><span class="box on">✓</span><span class="name">easydp-api<div class="sub">6 worktrees included</div></span><span class="when">today</span></div>
+        <div class="item"><span class="box"></span><span class="name">easydp-app<div class="sub">3 worktrees included</div></span><span class="when">yesterday</span></div>
+        <div class="item"><span class="box"></span><span class="name">niva-calendar</span><span class="when">2 days ago</span></div>
+        <div class="item"><span class="box on">✓</span><span class="name">officekit-opensource</span><span class="when">4 days ago</span></div>
+        <div class="item"><span class="box"></span><span class="name">xrep-public</span><span class="when">today</span></div>
+        <div class="item"><span class="box"></span><span class="name">old-landing-page</span><span class="when">5 months ago</span></div>
+        <div class="foot">
+          <span class="meta">Scanned today 08:12 · next scan tomorrow</span>
+          <span class="row"><button>Rescan now</button><button class="primary">Done</button></span>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <h2>What changes</h2>
+  <ul class="changes">
+    <li><strong>Multi-select picker</strong> replaces the comma-separated text field, on every account. Chips show what's chosen; ✕ removes one.</li>
+    <li><strong>Projects, not folders:</strong> worktrees are grouped under their project, so choosing <em>easydp-api</em> covers every branch, including future ones.</li>
+    <li><strong>Newest first,</strong> with when each project was last worked on, and a search box.</li>
+    <li><strong>Scan once a day</strong> in the background (git logs only, quick), saved so the list is ready when the app opens. <em>Rescan now</em> for a repo you just added.</li>
+    <li><strong>Filter fixed:</strong> an account's chosen projects are found first, then trimmed, so a quieter project you picked is never dropped for being outside the top 8.</li>
+    <li>Names you already typed are kept and shown as chips.</li>
+  </ul>
+</main>
+</body>
+</html>

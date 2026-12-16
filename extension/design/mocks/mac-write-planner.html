@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Write planner mock</title>
+<style>
+  :root { --bg:#f6f8fa; --panel:#fff; --line:#d0d7de; --text:#1f2328; --muted:#656d76; --blue:#2563eb; --green:#1a7f37; --field:#f6f8fa; --chip:#eef2ff; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --bg:#0d1117; --panel:#161b22; --line:#30363d; --text:#e6edf3; --muted:#8b949e; --blue:#3b82f6; --green:#3fb950; --field:#0d1117; --chip:#1e2540; } }
+  :root[data-theme="dark"] { --bg:#0d1117; --panel:#161b22; --line:#30363d; --text:#e6edf3; --muted:#8b949e; --blue:#3b82f6; --green:#3fb950; --field:#0d1117; --chip:#1e2540; }
+  body { margin:0; background:var(--bg); color:var(--text); font:14px/1.45 -apple-system, system-ui, sans-serif; }
+  .wrap { max-width:1000px; margin:0 auto; padding:16px; display:grid; gap:24px; }
+  h1 { font-size:18px; margin:0; } h3 { font-size:13px; margin:0 0 6px; color:var(--muted); font-weight:600; }
+  .muted { color:var(--muted); font-size:12px; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:14px; display:grid; gap:12px; align-content:start; }
+  .compare { display:grid; gap:14px; grid-template-columns:1fr; }
+  @media (min-width:900px) { .compare { grid-template-columns:0.8fr 1.2fr; } }
+  .step { display:grid; grid-template-columns:24px 1fr; gap:10px; align-items:start; }
+  .num { width:22px; height:22px; border-radius:50%; background:var(--blue); color:#fff; font-size:12px; font-weight:700; display:grid; place-items:center; }
+  .q { font-weight:600; font-size:13px; margin-bottom:6px; }
+  .field { border:1px solid var(--line); background:var(--field); border-radius:6px; padding:6px 8px; font-size:12px; color:var(--text); }
+  .area { min-height:44px; }
+  .chips { display:flex; gap:6px; flex-wrap:wrap; }
+  .chip { border:1px solid var(--line); border-radius:999px; padding:2px 10px; font-size:12px; }
+  .chip.on { background:var(--blue); border-color:var(--blue); color:#fff; }
+  .btn { border:1px solid var(--line); background:transparent; color:var(--text); border-radius:6px; padding:4px 12px; font:inherit; font-size:12px; }
+  .btn.primary { background:var(--blue); border-color:var(--blue); color:#fff; font-weight:600; }
+  .row { display:grid; grid-template-columns:110px 1fr auto; gap:8px; align-items:center; font-size:12px; padding:5px 0; border-top:1px solid var(--line); }
+  .row:first-of-type { border-top:0; }
+  .x { color:var(--muted); }
+  .foot { display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; }
+  .old .field, .old .btn { font-size:11px; }
+  ul { margin:4px 0 0; padding-left:18px; font-size:13px; } li { margin:3px 0; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div>
+    <h1>Write: one flow from topic to a dated plan</h1>
+    <div class="muted">XRep Studio · Write. Hooks become "angles": one angle per post, one post per day. Studio Agents below stay as they are.</div>
+  </div>
+
+  <div class="compare">
+    <div><h3>Before</h3><div class="card old">
+      <b style="font-size:13px">Write: drafts for any account</b>
+      <div class="field area">DPDP act coming in. What do you think it will change…</div>
+      <div class="chips"><span class="field">Format: Hot Take ▾</span><button class="btn primary">Generate 10 Hooks</button><button class="btn">Draft Selected Accounts</button></div>
+      <div class="muted">Target Accounts: ☐ X · Personal ☐ LinkedIn · Personal ☑ LinkedIn EasyDP + Add account</div>
+      <div class="muted">Plan: Next 7 days ▾ · Posts per day: 1 ⌃⌄ · [account's post times]</div>
+      <div class="muted">Hooks list (10) with "Draft Selected →" on each. Unclear which button to press, and hooks are not tied to days.</div>
+    </div></div>
+
+    <div><h3>After</h3><div class="card">
+      <div class="step"><span class="num">1</span><div>
+        <div class="q">What is it about?</div>
+        <div class="field area">DPDP act is coming in. Will people take privacy seriously and start questioning companies, or will it be a law nobody practices?</div>
+      </div></div>
+
+      <div class="step"><span class="num">2</span><div>
+        <div class="q">Who posts it?</div>
+        <div class="chips"><span class="chip">X · Personal</span><span class="chip">LinkedIn · Personal</span><span class="chip on">LinkedIn EasyDP ✓</span><a class="muted" href="#">+ Add account</a></div>
+        <div class="muted" style="margin-top:6px">Writes as EasyDP: plain-English DPDP explainer for small businesses, cites the section · <a href="#">edit voice</a></div>
+        <div class="muted">Tick two accounts and each gets its own version, in its own voice and bio.</div>
+      </div></div>
+
+      <div class="step"><span class="num">3</span><div>
+        <div class="q">How many, and when?</div>
+        <div class="chips"><span class="chip">1 post</span><span class="chip on">7 days</span><span class="chip">10 days</span><span class="chip">20 days</span><span class="chip">30 days</span></div>
+        <div class="muted" style="margin-top:6px">1 a day at <span class="field">09:30</span> <a href="#">+ add a time</a> · Thu 18 Dec → Wed 24 Dec · style <span class="field">Mixed ▾</span></div>
+      </div></div>
+
+      <div class="step"><span class="num">4</span><div>
+        <div class="foot"><div class="q" style="margin:0">Angles, one per post</div><button class="btn">↻ Suggest 7 angles</button></div>
+        <div class="chips" style="margin:6px 0"><span class="muted">Ideas from:</span><span class="chip on">Hook Lab</span><span class="chip">Researcher</span><span class="chip">News Radar</span><span class="chip">Post-Mortem</span><span class="chip">Analytics Coach</span><span class="chip">Mix</span></div>
+        <div>
+          <div class="row"><span class="muted">Thu 18 · Question</span><span class="field">Will your customers ever ask what you did with their data?</span><span class="x">✕</span></div>
+          <div class="row"><span class="muted">Fri 19 · Hot Take</span><span class="field">Most Indian businesses will treat DPDP like GST in 2017: ignore it until the first notice</span><span class="x">✕</span></div>
+          <div class="row"><span class="muted">Sat 20 · List</span><span class="field">5 things a WhatsApp seller must change before May 2027</span><span class="x">✕</span></div>
+          <div class="row"><span class="muted">Sun 21 · Question</span><span class="field">Would you stop buying from a shop that can't tell you who has your number?</span><span class="x">✕</span></div>
+          <div class="row"><span class="muted">… 3 more</span><span class="muted">Edit any line, remove it, or leave the list empty and Claude picks the angles.</span><span></span></div>
+        </div>
+      </div></div>
+
+      <div class="foot" style="border-top:1px solid var(--line); padding-top:10px">
+        <span class="muted">7 drafts for LinkedIn EasyDP · nothing posts until you Schedule in Review &amp; Send</span>
+        <button class="btn primary">Write 7 drafts →</button>
+      </div>
+    </div></div>
+  </div>
+
+  <div class="card">
+    <h3>How it behaves</h3>
+    <ul>
+      <li>One primary button. "Generate 10 Hooks" and "Draft Selected Accounts" are replaced by <b>Suggest angles</b> (optional) and <b>Write N drafts</b>.</li>
+      <li>Each angle is one post on one date. The number of angles always matches the plan (7 days × 1 a day = 7).</li>
+      <li>Format becomes "style": <b>Mixed</b> (default) lets each angle pick its own (Question, Hot Take, List…, shown next to the date); or pick one style for all.</li>
+      <li>Times default to the account's post times; "+ add a time" makes it 2 a day. Taken slots are skipped.</li>
+      <li><b>Personas:</b> each account's bio and voice (Settings → Accounts) are applied automatically to its drafts; step 2 shows whose voice it writes in.</li>
+      <li><b>Research agents</b> become the source of angles: Suggest angles runs the chosen agent on your topic and returns exactly one angle per date. Mix spreads the agents across the days.</li>
+      <li>The six agent cards below Write are removed; their "Get ideas" flow is the "Ideas from" picker. Reply Radar finds posts to reply to, not posts to write, so it moves to its own place (Chrome side panel).</li>
+      <li>"1 post" hides the dates: one draft, and you set its time in Review &amp; Send.</li>
+      <li>Write N drafts opens Review &amp; Send with the new drafts, each already dated, ready for "Schedule all on Zernio".</li>
+    </ul>
+  </div>
+</div>
+</body>
+</html>

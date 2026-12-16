@@ -20,7 +20,7 @@ struct WorkerFlowTests {
     func fullFlow() async throws {
         let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("xrep-flow-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: tmp) }
-        let store = AppStateStore(baseDir: tmp)
+        let store = AppStateStore(baseDir: tmp, secrets: MemorySecretStore())
         let bridge = LocalBridgeServer(port: 0, store: store)
 
         // 1. A job is queued and the worker picks it up.

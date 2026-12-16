@@ -1,0 +1,69 @@
+name: mac-release
+
+# Pipeline 2 of 2. Run it by hand from the Actions tab once mac-submit's build is accepted by Apple.
+# It checks Apple's verdict, staples the ticket to the app, and publishes the GitHub release.
+# Inputs come from the mac-submit run summary: the run ID and the submission ID.
+
+on:
+  workflow_dispatch:
+    inputs:
+      submit_run_id:
+        description: 'Run ID of the mac-submit run (from its summary page)'
+        required: true
+      submission_id:
+        description: 'Apple submission ID printed by mac-submit'
+        required: true
+      tag:
+        description: 'Release tag to create, e.g. mac-v0.1.0'
+        required: true
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  release:
+    runs-on: macos-15
+    steps:
+      - name: Download the signed app from the mac-submit run
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RUN_ID: ${{ inputs.submit_run_id }}
+        run: gh run download "$RUN_ID" --name XRepMac-signed --dir "$RUNNER_TEMP/signed"
+
+      - name: Check Apple's verdict
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+          SUBMISSION_ID: ${{ inputs.submission_id }}
+        run: |
+          xcrun notarytool info "$SUBMISSION_ID" \
+            --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" --password "$APPLE_APP_PASSWORD" \
+            --output-format json > "$RUNNER_TEMP/info.json"
+          STATUS="$(jq -r '.status' "$RUNNER_TEMP/info.json")"
+          echo "Apple status: $STATUS"
+          if [ "$STATUS" != "Accepted" ]; then
+            echo "Apple has not accepted this build (status: $STATUS). Try again later, or check the log below." >&2
+            xcrun notarytool log "$SUBMISSION_ID" --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" --password "$APPLE_APP_PASSWORD" || true
+            exit 1
+          fi
+
+      - name: Staple the notarization ticket and verify
+        working-directory: ${{ runner.temp }}/signed
+        run: |
+          ditto -x -k XRepMac-signed.zip .
+          xcrun stapler staple XRepMac.app
+          xcrun stapler validate XRepMac.app
+          spctl --assess --type execute --verbose XRepMac.app
+          ditto -c -k --keepParent XRepMac.app "XRepMac-${{ inputs.tag }}.zip"
+
+      - name: Create the GitHub release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ inputs.tag }}
+        working-directory: ${{ runner.temp }}/signed
+        run: |
+          gh release create "$TAG" "XRepMac-$TAG.zip" \
+            --title "XRep Mac $TAG" \
+            --notes "Signed with Developer ID and notarized by Apple."

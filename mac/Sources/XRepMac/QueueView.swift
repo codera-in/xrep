@@ -2,141 +2,248 @@ import AppKit
 import SwiftUI
 import XRepMacCore
 
+/// Review & Send: drafts. Edit in place, set Post at, then Schedule on Zernio as that account.
+/// Nothing is posted without the owner's click.
 struct QueueView: View {
     @ObservedObject var store: AppStateStore
-    @State private var scheduleDates: [String: Date] = [:]
+    @State private var drafting = false
+    @State private var redrafting: Set<String> = []
+    @State private var scheduling = false
+    @State private var imageBusy = false
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                Text("Safe Copilot Mode (0% Anti-Bot Risk): Click Copy & Open to copy the draft to your clipboard and open X / LinkedIn — then paste (⌘V) and post yourself.")
-                    .font(.caption)
-                    .padding(10)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Color.green.opacity(0.12))
-                    .clipShape(RoundedRectangle(cornerRadius: 8))
-
-                Text("Approval Queue (\(store.drafts.count))")
-                    .font(.headline)
+            VStack(alignment: .leading, spacing: 14) {
+                ServiceIssuesBanner(store: store)
+                banner
 
                 if store.drafts.isEmpty {
-                    Text("No drafts waiting. Use Hook Lab in Studio to generate isolated X & LinkedIn drafts.")
+                    Text("No drafts waiting. Daily drafts arrive at 08:00 for each account with daily drafts on (Settings → Accounts).")
                         .foregroundStyle(.secondary)
                 } else {
                     ForEach($store.drafts) { $draft in
-                        GroupBox {
-                            VStack(alignment: .leading, spacing: 8) {
-                                HStack {
-                                    Text(draft.accountLabel)
-                                        .font(.caption.bold())
-                                        .padding(.horizontal, 8)
-                                        .padding(.vertical, 2)
-                                        .background(draft.platform == .x ? Color.blue.opacity(0.2) : Color.indigo.opacity(0.25))
-                                        .clipShape(Capsule())
-                                    Text(draft.title)
-                                        .font(.headline)
-                                    Spacer()
-                                    Text("\(draft.format.label) · \(draft.format.driver)")
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                }
-
-                                HStack {
-                                    Text("Source: \(draft.sourceSummary)")
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                    if let scheduled = draft.scheduledFor {
-                                        Text("· Scheduled: \(scheduled.formatted(date: .abbreviated, time: .shortened))")
-                                            .font(.caption.bold())
-                                            .foregroundStyle(Color.green)
-                                    }
-                                }
-
-                                TextEditor(text: $draft.postText)
-                                    .font(.body)
-                                    .frame(minHeight: 110)
-                                    .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.secondary.opacity(0.25)))
-
-                                HStack {
-                                    Text("\(draft.postText.count) chars · \(store.config.dryRun ? "Dry Run" : "Live")")
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                    Spacer()
-                                    DatePicker(
-                                        "",
-                                        selection: Binding(
-                                            get: { scheduleDates[draft.id] ?? draft.scheduledFor ?? Date().addingTimeInterval(3600) },
-                                            set: { scheduleDates[draft.id] = $0 }
-                                        ),
-                                        displayedComponents: [.date, .hourAndMinute]
-                                    )
-                                    .labelsHidden()
-
-                                    Button(draft.scheduledFor == nil ? "Schedule" : "Reschedule") {
-                                        let chosen = scheduleDates[draft.id] ?? Date().addingTimeInterval(3600)
-                                        draft.scheduledFor = chosen
-                                        store.saveDrafts()
-                                        store.statusMessage = "Scheduled \(draft.accountLabel) for \(chosen.formatted(date: .abbreviated, time: .shortened))"
-                                    }
-
-                                    Button("Discard", role: .destructive) {
-                                        store.drafts.removeAll { $0.id == draft.id }
-                                        store.saveDrafts()
-                                    }
-                                    Button("Copy Only") {
-                                        NSPasteboard.general.clearContents()
-                                        NSPasteboard.general.setString(draft.postText, forType: .string)
-                                        store.statusMessage = "Copied '\(draft.title)' to clipboard"
-                                    }
-                                    Button("Copy & Open \(draft.platform.label)") {
-                                        NSPasteboard.general.clearContents()
-                                        NSPasteboard.general.setString(draft.postText, forType: .string)
-                                        let urlStr = draft.targetUrl?.isEmpty == false
-                                            ? draft.targetUrl!
-                                            : (draft.platform == .linkedin ? "https://www.linkedin.com/feed/" : "https://x.com/compose/post")
-                                        if let url = URL(string: urlStr) {
-                                            NSWorkspace.shared.open(url)
-                                        }
-                                        store.markDraftOpenedManually(draft)
-                                    }
-                                    .buttonStyle(.borderedProminent)
-                                }
-                            }
-                            .padding(6)
-                        }
+                        draftCard($draft)
                     }
                 }
 
                 Divider()
+                jobsList
+            }
+            .padding(16)
+        }
+    }
 
-                Text("Browser Execution Jobs (\(store.jobs.count))")
+    private var banner: some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("\(store.drafts.count) draft\(store.drafts.count == 1 ? "" : "s") to review")
                     .font(.headline)
+                Text("Edit the text, set Post at, then Schedule. Zernio posts it at that time, even if the Mac is off.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Spacer()
+            let ready = store.drafts.filter { $0.approved != true && $0.scheduledFor != nil && store.postsViaZernio($0) }.count
+            if ready > 1 {
+                Button(scheduling ? "Scheduling…" : "Schedule all \(ready) on Zernio") {
+                    scheduling = true
+                    Task {
+                        await store.scheduleAll()
+                        scheduling = false
+                    }
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(scheduling)
+            }
+            Button(drafting ? "Drafting…" : "Draft more now") {
+                drafting = true
+                Task {
+                    let made = await store.makeDailyDrafts(force: true)
+                    if made == 0 { store.statusMessage = "No drafts made. See Logs for why." }
+                    drafting = false
+                }
+            }
+            .disabled(drafting)
+        }
+        .padding(10)
+        .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
+    }
 
-                if store.jobs.isEmpty {
-                    Text("No jobs dispatched yet. Chrome extension polls GET /jobs/pending on 127.0.0.1:\(store.config.bridgePort).")
+    @ViewBuilder
+    private func draftCard(_ draft: Binding<QueuedPostDraft>) -> some View {
+        let d = draft.wrappedValue
+        let approved = d.approved == true
+        GroupBox {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Text(store.currentLabel(d))
+                        .font(.caption.bold())
+                        .padding(.horizontal, 8).padding(.vertical, 2)
+                        .background(d.platform == .x ? Color.blue.opacity(0.2) : Color.indigo.opacity(0.25), in: Capsule())
+                    Text(d.title).font(.headline)
+                    Spacer()
+                    Text("from \(d.sourceSummary)")
+                        .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    AddImageMenu(store: store, draftId: d.id, busy: $imageBusy)
+                }
+
+                DraftImagePreview(store: store, draftId: d.id, busy: $imageBusy)
+
+                TextEditor(text: draft.postText)
+                    .font(.body)
+                    .frame(minHeight: 100)
+                    .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.secondary.opacity(0.25)))
+                    .disabled(approved)
+                    .onChange(of: d.postText) { store.saveDrafts() }
+
+                if !approved {
+                    // When it goes out. Untouched, it posts as soon as it is scheduled.
+                    HStack(spacing: 8) {
+                        DatePicker(
+                            "Post at",
+                            selection: Binding(
+                                get: { d.scheduledFor ?? Date() },
+                                set: { draft.wrappedValue.scheduledFor = $0; store.saveDrafts() }
+                            ),
+                            in: Date()...,
+                            displayedComponents: [.date, .hourAndMinute]
+                        )
                         .font(.caption)
-                        .foregroundStyle(.secondary)
-                } else {
-                    ForEach(store.jobs.prefix(15)) { job in
-                        HStack {
-                            Text(job.accountLabel)
-                                .font(.caption.bold())
-                            Text(job.action.rawValue)
-                                .font(.caption)
-                            Text(job.text.prefix(70))
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
-                            Spacer()
-                            Text(job.status.rawValue)
-                                .font(.caption.bold())
-                                .foregroundStyle(job.status == .completed ? Color.green : job.status == .failed ? Color.red : Color.orange)
+                        .fixedSize()
+                        Button("Pick a time for me") {
+                            draft.wrappedValue.scheduledFor = store.nextFreeSlot(accountId: d.accountId)
+                            store.saveDrafts()
                         }
-                        .padding(.vertical, 3)
+                        .font(.caption)
+                        Spacer()
+                    }
+                }
+
+                let blocker = store.zernioBlocker(d)
+                if !approved, d.platform == .linkedin, let blocker {
+                    HStack {
+                        Text(blocker).font(.caption).foregroundStyle(.orange)
+                        Button("Open Settings") { NotificationCenter.default.post(name: .xrepOpenSettings, object: nil) }
+                            .buttonStyle(.link).font(.caption)
+                    }
+                }
+
+                HStack {
+                    Text(statusLine(d)).font(.caption).foregroundStyle(approved ? Color.green : Color.secondary)
+                    Spacer()
+                    if approved {
+                        Button("Undo") { Task { await store.undoApprove(d.id) } }
+                    } else {
+                        if d.platform == .x {
+                            Button(redrafting.contains(d.id) ? "Redrafting…" : "Redraft") {
+                                redrafting.insert(d.id)
+                                Task {
+                                    await store.redraft(d.id)
+                                    redrafting.remove(d.id)
+                                }
+                            }
+                            .disabled(redrafting.contains(d.id))
+                        }
+                        Button("Discard", role: .destructive) { discard(d) }
+                        // X without Zernio (or in Dry Run) keeps the Chrome path; LinkedIn only goes through Zernio.
+                        Button(blocker == nil ? "Schedule on Zernio · \(store.currentLabel(d))" : (d.platform == .x ? "Approve" : "Schedule on Zernio · \(store.currentLabel(d))")) {
+                            Task { await store.approve(d.id) }
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .disabled(d.postText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || (d.platform != .x && blocker != nil))
                     }
                 }
             }
-            .padding(16)
+            .padding(6)
+        }
+    }
+
+    private func statusLine(_ d: QueuedPostDraft) -> String {
+        let chars = "\(d.postText.count) chars"
+        let mode = store.isDryRun ? " · Dry Run" : ""
+        if d.zernioPostId != nil {
+            let at = whenText(d.scheduledFor.map { max($0, Date()) } ?? Date())
+            let cost = d.platform == .x ? " · \(ZernioClient.costLabel(for: d.postText))" : ""
+            return "Scheduled on Zernio · \(store.currentLabel(d)) · \(at)\(cost)"
+        }
+        let time = d.scheduledFor.map { $0 > Date() ? "posts \(whenText($0))" : "posts when scheduled" } ?? "posts when scheduled"
+        return d.approved == true ? "Approved · \(time)\(mode)" : "\(chars) · \(time)\(mode)"
+    }
+
+    /// "9:30 AM" today, else "Thu 18 Dec, 9:30 AM".
+    private func whenText(_ date: Date) -> String {
+        if Calendar.current.isDateInToday(date) { return date.formatted(date: .omitted, time: .shortened) }
+        return date.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated).hour().minute())
+    }
+
+    /// "scheduled 8:00 PM", "posted", "failed"…
+    private func statusText(_ job: ExtensionJob) -> String {
+        if job.status == .scheduled, let at = job.scheduledFor {
+            return "scheduled \(whenText(at))"
+        }
+        if job.status == .completed && job.viaZernio { return "posted" }
+        return job.status.rawValue
+    }
+
+    /// "via Zernio · 9:02 AM" under a Zernio row that has not failed.
+    private func viaLine(_ job: ExtensionJob) -> String? {
+        guard job.viaZernio, job.status != .failed else { return nil }
+        guard job.status == .completed, let at = job.updatedAt else { return "via Zernio" }
+        return "via Zernio · \(at.formatted(date: .omitted, time: .shortened))"
+    }
+
+    /// "Content script timed out on PUBLISH_POST · 10:45 AM"
+    private func failedLine(_ job: ExtensionJob) -> String {
+        let reason = job.resultMessage?.isEmpty == false ? job.resultMessage! : "No reason was sent back"
+        guard let at = job.updatedAt else { return reason }
+        return "\(reason) · \(at.formatted(date: .omitted, time: .shortened))"
+    }
+
+    private func discard(_ d: QueuedPostDraft) {
+        store.drafts.removeAll { $0.id == d.id }
+        store.saveDrafts()
+    }
+
+    private var jobsList: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("Sent (\(store.jobs.count))").font(.headline)
+            if store.jobs.isEmpty {
+                Text("Nothing sent yet. Approved posts appear here and go out at their time.")
+                    .font(.caption).foregroundStyle(.secondary)
+            } else {
+                ForEach(store.jobs.prefix(15)) { job in
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack {
+                            Text(job.accountLabel).font(.caption.bold())
+                            Text(job.text.prefix(70)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                            Spacer()
+                            Text(statusText(job))
+                                .font(.caption.bold())
+                                .foregroundStyle(job.status == .completed ? Color.green : job.status == .failed ? Color.red : Color.orange)
+                            if let link = job.postUrl.flatMap(URL.init(string:)) {
+                                Link("↗", destination: link).font(.caption.bold())
+                            }
+                        }
+                        if let via = viaLine(job) {
+                            Text(via).font(.caption).foregroundStyle(.secondary)
+                        }
+                        if job.status == .failed {
+                            HStack(alignment: .firstTextBaseline) {
+                                Text(failedLine(job))
+                                    .font(.caption).foregroundStyle(.red)
+                                    .lineLimit(2)
+                                    .textSelection(.enabled)
+                                Spacer()
+                                Button("Discard") { Task { await store.discard(job.id) } }
+                                    .controlSize(.small)
+                                Button("Retry") { Task { await store.retry(job.id) } }
+                                    .controlSize(.small)
+                                    .buttonStyle(.borderedProminent)
+                            }
+                        }
+                    }
+                    .padding(.vertical, 3)
+                }
+            }
         }
     }
 }

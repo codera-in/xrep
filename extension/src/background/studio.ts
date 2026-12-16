@@ -122,7 +122,7 @@ export async function runHookLab(
   useBridge: boolean,
 ): Promise<{ ok: boolean; hooks?: string[]; message: string }> {
   const config = await getConfig();
-  if (!config.anthropicApiKey.trim()) {
+  if (!config.anthropicKeySaved) {
     return { ok: false, message: 'Missing Anthropic API key.' };
   }
   const bridgeCtx = useBridge ? await fetchBridgeContext(config.productPosts?.bridgeUrl ?? '') : null;
@@ -151,7 +151,7 @@ export async function expandHookToPost(
   idea?: string,
 ): Promise<{ ok: boolean; post?: QueuedPost; message: string }> {
   const config = await getConfig();
-  if (!config.anthropicApiKey.trim()) {
+  if (!config.anthropicKeySaved) {
     return { ok: false, message: 'Missing Anthropic API key.' };
   }
   const bridgeCtx = await fetchBridgeContext(config.productPosts?.bridgeUrl ?? '');
@@ -185,7 +185,7 @@ export async function runStudioAgentWithCandidates(
   scanUrlFn?: (url: string) => Promise<TweetCandidate[]>,
 ): Promise<{ ok: boolean; report?: StudioAgentReport; message: string }> {
   const config = await getConfig();
-  if (!config.anthropicApiKey.trim() && agentId !== 'reply_radar') {
+  if (!config.anthropicKeySaved && agentId !== 'reply_radar') {
     return { ok: false, message: 'Missing Anthropic API key.' };
   }
 

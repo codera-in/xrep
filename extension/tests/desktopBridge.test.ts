@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { pollDesktopBridge } from '../src/background/desktopBridge';
+import { pollDesktopBridge, resetStatsReportForTests, sendStatsToMac } from '../src/background/desktopBridge';
 
 type Call = { url: string; body?: unknown };
 
@@ -19,7 +19,7 @@ function installChrome(rateLimited: { ok: false; reason: string; message: string
       query: async () => [{ id: 7, status: 'complete' }],
       create: async () => ({ id: 7 }),
       update: async () => ({ id: 7 }),
-      get: async () => ({ id: 7, status: 'complete' }),
+      get: async () => ({ id: 7, status: 'complete', url: 'https://x.com/home' }),
       sendMessage: async () => rateLimited,
     },
   };
@@ -84,5 +84,33 @@ describe('desktop bridge worker reports warnings to the Mac controller', () => {
     const result = calls.find((c) => c.url.endsWith('/jobs/job-2/result'));
     expect(result?.body).toMatchObject({ ok: true });
     expect((result?.body as { reason?: string }).reason).toBeUndefined();
+  });
+});
+
+describe('daily counts are reported to the Mac app', () => {
+  afterEach(() => {
+    delete (globalThis as unknown as { chrome?: unknown }).chrome;
+    resetStatsReportForTests();
+  });
+
+  it('posts today\'s counts to /stats once, and again only when a count changes', async () => {
+    const store = installChrome({ ok: true });
+    store.xrep_stats = { date: '2026-12-16', todayTarget: 10, repliesSent: 7, mentionRepliesSent: 2, followBacksSent: 3, handshakesSent: 4, productPostsSent: 1, status: 'idle' };
+    const { calls, fetchFn } = fakeMac({});
+    expect(await sendStatsToMac(fetchFn)).toBe(true);
+    expect(calls[0].url).toBe('http://127.0.0.1:4789/stats');
+    expect(calls[0].body).toEqual({ date: '2026-12-16', repliesSent: 7, mentionRepliesSent: 2, followBacksSent: 3, handshakesSent: 4, productPostsSent: 1 });
+    expect(await sendStatsToMac(fetchFn)).toBe(false);
+    expect(calls).toHaveLength(1);
+    (store.xrep_stats as { repliesSent: number }).repliesSent = 8;
+    expect(await sendStatsToMac(fetchFn)).toBe(true);
+    expect(calls).toHaveLength(2);
+  });
+
+  it('sends nothing when there are no stats yet', async () => {
+    installChrome({ ok: true });
+    const { calls, fetchFn } = fakeMac({});
+    expect(await sendStatsToMac(fetchFn)).toBe(false);
+    expect(calls).toHaveLength(0);
   });
 });

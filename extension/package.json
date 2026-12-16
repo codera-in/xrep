@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "vite build",
+    "build": "vite build && XREP_ENTRY=content vite build -c vite.content.config.ts && XREP_ENTRY=interceptor vite build -c vite.content.config.ts",
     "watch": "vite build --watch",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"

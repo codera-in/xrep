@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Run Now Buttons</title>
+<style>
+  :root { --bg:#0f1419; --card:#161d24; --border:#28333d; --text:#e7e9ea; --muted:#8b98a5; --accent:#1d9bf0; --green:#00ba7c; --page:#f4f5f7; --ink:#14161a; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --page:#0b0d10; --ink:#e7e9ea; } }
+  :root[data-theme="dark"] { --page:#0b0d10; --ink:#e7e9ea; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--page); color:var(--ink); font:13px/1.45 -apple-system, system-ui, sans-serif; }
+  main { padding:16px; max-width:900px; margin:0 auto; }
+  h1 { font-size:18px; margin:0 0 4px; }
+  .lede { color:#8b98a5; margin:0 0 14px; }
+  .grid { display:grid; gap:16px; grid-template-columns:1fr; }
+  @media (min-width: 760px) { .grid { grid-template-columns:1fr 1fr; } }
+  .popup { background:var(--bg); color:var(--text); border-radius:12px; padding:12px; border:1px solid var(--border); min-width:0; }
+  .cap { font-size:11px; color:var(--muted); margin-bottom:8px; text-transform:uppercase; letter-spacing:.05em; }
+  .card { background:var(--card); border:1px solid var(--border); border-radius:10px; padding:9px 11px; margin-bottom:7px; }
+  .pair { display:grid; grid-template-columns:1fr 1fr; gap:7px; }
+  .row { display:flex; justify-content:space-between; align-items:center; gap:6px; }
+  .title { font-weight:600; font-size:12px; }
+  .right { display:flex; align-items:center; gap:7px; }
+  .quota { font-weight:700; font-size:12px; }
+  .muted { color:var(--muted); font-size:11px; }
+  .bar { height:6px; background:#232d37; border-radius:999px; margin:6px 0; overflow:hidden; }
+  .bar i { display:block; height:100%; background:var(--accent); }
+  .run { font:inherit; font-size:11px; font-weight:600; padding:2px 8px; border-radius:6px; border:1px solid var(--border); background:#1c2732; color:var(--text); }
+  .run.busy { color:var(--green); border-color:var(--green); }
+  .result { font-size:11px; color:var(--green); margin-top:3px; }
+  ul { padding-left:18px; } li { margin:4px 0; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Popup: Run now on every track</h1>
+  <p class="lede">Each card gets its own small Run now button, so you can run that one track on demand.</p>
+  <div class="grid">
+    <section class="popup">
+      <div class="cap">Before</div>
+      <div class="card"><div class="row"><span class="title">Handshake (Connect)</span><span class="quota">0 / 15</span></div><div class="bar"><i style="width:0"></i></div><div class="row muted"><span>Last: Dec 14, 9:09 PM</span><span>Next: 11:47 AM (12m)</span></div></div>
+      <div class="card"><div class="row"><span class="title">Daily Check-In</span><span class="muted">4–5d / wk</span></div><div class="row muted"><span>Last: Dec 14, 8:58 PM</span><span>Next: Tue 8:37 PM</span></div></div>
+      <div class="pair">
+        <div class="card"><div class="row"><span class="title">Mentions</span><span class="quota">0/20</span></div><div class="muted">Last: Dec 14, 6:55 PM</div><div class="muted">Next: 11:49 AM (14m)</div></div>
+        <div class="card"><div class="row"><span class="title">Follow-Back</span><span class="quota">0/12</span></div><div class="muted">Last: Dec 14, 7:51 AM</div><div class="muted">Next: 12:32 PM (57m)</div></div>
+      </div>
+    </section>
+
+    <section class="popup">
+      <div class="cap">After</div>
+      <div class="card"><div class="row"><span class="title">Auto-Replies</span><span class="right"><span class="quota">11 / 61</span><button class="run">Run now</button></span></div><div class="bar"><i style="width:18%"></i></div><div class="row muted"><span>Last: 11:26 AM</span><span>Next: 11:42 AM (7m)</span></div></div>
+      <div class="card"><div class="row"><span class="title">Handshake (Connect)</span><span class="right"><span class="quota">0 / 15</span><button class="run busy">Running…</button></span></div><div class="bar"><i style="width:0"></i></div><div class="row muted"><span>Last: Dec 14, 9:09 PM</span><span>Next: 11:47 AM (12m)</span></div></div>
+      <div class="card"><div class="row"><span class="title">Daily Check-In</span><span class="right"><span class="muted">4–5d / wk</span><button class="run">Run now</button></span></div><div class="row muted"><span>Last: Dec 14, 8:58 PM</span><span>Next: Tue 8:37 PM</span></div></div>
+      <div class="pair">
+        <div class="card"><div class="row"><span class="title">Mentions</span><span class="right"><span class="quota">0/20</span><button class="run">Run</button></span></div><div class="muted">Last: Dec 14, 6:55 PM</div><div class="muted">Next: 11:49 AM (14m)</div></div>
+        <div class="card"><div class="row"><span class="title">Follow-Back</span><span class="right"><span class="quota">0/12</span><button class="run">Run</button></span></div><div class="muted">Last: Dec 14, 7:51 AM</div><div class="muted">Next: 12:32 PM (57m)</div><div class="result">No new followers to follow back.</div></div>
+      </div>
+    </section>
+  </div>
+  <ul>
+    <li><strong>Run now</strong> on Auto-Replies, Handshake, Daily Check-In; <strong>Run</strong> on the two half-width cards.</li>
+    <li>While it runs the button reads <em>Running…</em>; the result shows under that card. Only one track runs at a time; the others' buttons are disabled meanwhile.</li>
+    <li>It follows the Mode: in Dry Run nothing is posted. It works even when a track or Automation is switched off (it's your explicit click), but still respects daily caps and a platform-warning pause.</li>
+    <li>The bottom <em>Run 1 Now</em> button goes away (Auto-Replies' Run now replaces it).</li>
+  </ul>
+</main>
+</body>
+</html>

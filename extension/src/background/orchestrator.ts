@@ -15,7 +15,7 @@ import {
   recordRepliedTweet,
   removeFromPostQueue,
   removeFromQueue,
-  saveConfig,
+  updateConfig,
   saveFollowerTrackerState,
   saveStats,
   setCachedFollowerCount,
@@ -45,6 +45,8 @@ import {
 } from './claudeClient';
 import { composeContextSummary, fetchBridgeContext } from './studio';
 import { evaluatePostWithJev, type PostIntent } from './jevClient';
+import { bridgeUrlFor } from '../shared/bridge';
+import { sendDebugLog } from './debugLog';
 import {
   computeNextDelayMinutes,
   isWithinActiveHours,
@@ -58,6 +60,11 @@ export const HANDSHAKE_ALARM_NAME = 'xrep_handshake';
 export const MENTIONS_ALARM_NAME = 'xrep_mentions';
 export const FOLLOW_BACK_ALARM_NAME = 'xrep_follow_back';
 export const FOLLOWER_SYNC_ALARM_NAME = 'xrep_follower_sync';
+
+/** Follower counts and follower-list scans run only when the owner turns analytics on. */
+export function analyticsAllowed(cfg: { analyticsEnabled?: boolean }): boolean {
+  return cfg.analyticsEnabled === true;
+}
 export const PRODUCT_POST_ALARM_NAME = 'xrep_product_post';
 export const MIN_GAP_BETWEEN_TRACKS_MS = 3 * 60_000;
 
@@ -125,16 +132,67 @@ async function waitForTabComplete(tabId: number, timeoutMs = 15000): Promise<voi
   // proceed and let the content script's DOM polling handle readiness.
 }
 
+export function isXUrl(url: string | undefined): boolean {
+  if (!url) return false;
+  try {
+    const host = new URL(url).hostname.toLowerCase();
+    return host === 'x.com' || host.endsWith('.x.com') || host === 'twitter.com' || host.endsWith('.twitter.com');
+  } catch {
+    return false;
+  }
+}
+
+/** The page script only runs on X and LinkedIn; never send page commands to any other site. */
+export function isSupportedSiteUrl(url: string | undefined): boolean {
+  if (isXUrl(url)) return true;
+  try {
+    return url ? new URL(url).hostname.toLowerCase().endsWith('linkedin.com') : false;
+  } catch {
+    return false;
+  }
+}
+
+/** The tab the running automation is driving, so the drafter in that tab can stay out of the way. */
+let automationTabId: number | null = null;
+
+/** True while a cycle is running and driving this tab. */
+export function isAutomationTab(tabId: number | undefined): boolean {
+  return isRunningCycle && tabId !== undefined && tabId === automationTabId;
+}
+
 async function getOrCreateXTab(config: ExtensionConfig, stats: DailyStats, url: string): Promise<number> {
+  automationTabId = await openXTab(config, stats, url);
+  return automationTabId;
+}
+
+async function openXTab(config: ExtensionConfig, stats: DailyStats, url: string): Promise<number> {
   if (config.reuseBackgroundTab && stats.managedTabId) {
     try {
       const existing = await chrome.tabs.get(stats.managedTabId);
-      if (existing.id) {
+      // Reuse XRep's tab only while it is still on X. If the owner has taken it to another site,
+      // leave it alone and open a fresh X tab instead of navigating their page away.
+      // It must also still be in XRep's own window; a tab the owner dragged into theirs is theirs now.
+      const inOwnWindow = !chrome.windows || existing.windowId === stats.managedWindowId;
+      if (existing.id && isXUrl(existing.url ?? existing.pendingUrl) && inOwnWindow) {
         await chrome.tabs.update(existing.id, { url });
         return existing.id;
       }
     } catch {
       // Tab was closed; fall through to create a new one
+    }
+  }
+
+  if (config.reuseBackgroundTab && chrome.windows?.create) {
+    // A separate window, opened behind the owner's without focus. XRep's tab is the active tab there,
+    // so X draws the page fully (it leaves out the reply box in hidden tabs), and the owner's own
+    // window and tabs are never switched.
+    const win = await chrome.windows.create({ url, focused: false, state: 'normal', width: 1100, height: 900 });
+    const tabId = win?.tabs?.[0]?.id;
+    if (win?.id !== undefined && tabId !== undefined) {
+      stats.managedTabId = tabId;
+      stats.managedWindowId = win.id;
+      await saveStats(stats);
+      return tabId;
     }
   }
 
@@ -156,13 +214,97 @@ async function getOrCreateXTab(config: ExtensionConfig, stats: DailyStats, url: 
   return created.id;
 }
 
-async function sendToTab<T>(tabId: number, message: ContentMessage, timeoutMs = 45000): Promise<T> {
+/**
+ * Sends one message to the X/LinkedIn tab and waits for the reply.
+ * Chrome slows timers in background tabs, so the page's short pauses can stretch past the timeout.
+ * The tab is brought forward for the call, and the tab that was active before is restored afterwards.
+ */
+/** Chrome's wording when the page reloaded, navigated away or closed while XRep waited on it. */
+const PAGE_GONE = /message channel closed|receiving end does not exist|message port closed/i;
+
+/** Puts Chrome's "message channel closed…" into plain words; other errors pass through unchanged. */
+export function explainTabError(err: unknown, label: string): Error {
+  const text = err instanceof Error ? err.message : String(err);
+  if (!PAGE_GONE.test(text)) return err instanceof Error ? err : new Error(text);
+  return new Error(`The X page reloaded or moved away during ${label}, so this step was skipped. XRep tries again on the next run.`);
+}
+
+function withTimeout<T>(work: Promise<T>, label: string, timeoutMs: number): Promise<T> {
   return Promise.race([
-    chrome.tabs.sendMessage(tabId, message) as Promise<T>,
-    new Promise<T>((_, reject) =>
-      setTimeout(() => reject(new Error(`Content script timed out on ${message.type}`)), timeoutMs),
-    ),
+    work.catch((err) => {
+      throw explainTabError(err, label);
+    }),
+    new Promise<T>((_, reject) => setTimeout(() => reject(new Error(`Content script timed out on ${label}`)), timeoutMs)),
   ]);
+}
+
+async function pageIsHidden(tabId: number): Promise<boolean> {
+  try {
+    const reply = (await chrome.tabs.sendMessage(tabId, { type: 'PAGE_VISIBILITY' } satisfies ContentMessage)) as
+      | { visibility?: string }
+      | undefined;
+    return reply?.visibility === 'hidden';
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * X leaves out the reply box, and Chrome slows the page's timers, while a page is hidden.
+ * XRep's own window is hidden when it is minimized or fully covered by other windows.
+ * Un-minimize it first; if it is still hidden, bring it to the front for this one step,
+ * and the returned function gives focus back to the window the owner was in.
+ */
+export async function showXRepWindowIfHidden(tabId: number, windowId: number): Promise<() => Promise<void>> {
+  const nothing = async () => {};
+  if (!chrome.windows?.update || !(await pageIsHidden(tabId))) return nothing;
+
+  const win = await chrome.windows.get(windowId).catch(() => undefined);
+  if (win?.state === 'minimized') {
+    await chrome.windows.update(windowId, { state: 'normal', focused: false }).catch(() => {});
+    await sleep(WINDOW_SETTLE_MS);
+    if (!(await pageIsHidden(tabId))) return nothing;
+  }
+
+  const previous = await chrome.windows.getLastFocused().catch(() => undefined);
+  await chrome.windows.update(windowId, { focused: true }).catch(() => {});
+  await sleep(WINDOW_SETTLE_MS);
+  return async () => {
+    if (previous?.id !== undefined && previous.id !== windowId) {
+      await chrome.windows.update(previous.id, { focused: true }).catch(() => {});
+    }
+  };
+}
+
+/** How long Chrome takes to draw a window it just showed. */
+const WINDOW_SETTLE_MS = 600;
+
+async function sendToTab<T>(tabId: number, message: ContentMessage, timeoutMs = 90000): Promise<T> {
+  const tab = await chrome.tabs.get(tabId).catch(() => undefined);
+  if (!tab || !isSupportedSiteUrl(tab.url ?? tab.pendingUrl)) {
+    throw new Error(`XRep's tab is not on X or LinkedIn (${tab?.url ? new URL(tab.url).hostname : 'closed'}); skipped.`);
+  }
+  // In XRep's own window its tab is already the visible one; nothing of the owner's is touched.
+  const stats = await ensureTodayStats(await getConfig()).catch(() => undefined);
+  if (stats?.managedWindowId !== undefined && tab.windowId === stats.managedWindowId) {
+    const giveBack = await showXRepWindowIfHidden(tabId, stats.managedWindowId);
+    try {
+      return await withTimeout(chrome.tabs.sendMessage(tabId, message) as Promise<T>, message.type, timeoutMs);
+    } finally {
+      await giveBack();
+    }
+  }
+  // A tab in the owner's window (background tab reuse off): show it for the step, then switch back.
+  const [previous] = await chrome.tabs.query({ active: true, currentWindow: true }).catch(() => []);
+  const wasActive = previous?.id === tabId;
+  await chrome.tabs.update(tabId, { active: true }).catch(() => {});
+  try {
+    return await withTimeout(chrome.tabs.sendMessage(tabId, message) as Promise<T>, message.type, timeoutMs);
+  } finally {
+    if (!wasActive && previous?.id) {
+      await chrome.tabs.update(previous.id, { active: true }).catch(() => {});
+    }
+  }
 }
 
 export async function scheduleNextRun(config?: ExtensionConfig, stats?: DailyStats): Promise<void> {
@@ -212,7 +354,8 @@ export async function scheduleDailyPost(config?: ExtensionConfig, stats?: DailyS
   const cfg = config ?? (await getConfig());
   const st = stats ?? (await ensureTodayStats(cfg));
 
-  if (!cfg.dailyPost?.enabled) {
+  // Through Zernio, XRep Studio posts the check-in; Chrome must not post it too.
+  if (!cfg.dailyPost?.enabled || cfg.dailyPost.via === 'zernio') {
     st.nextDailyPostAt = undefined;
     await saveStats(st);
     return;
@@ -317,7 +460,7 @@ export async function runHandshakeCycle(trigger: 'alarm' | 'manual'): Promise<{ 
       }
     }
 
-    if (!config.anthropicApiKey.trim()) {
+    if (!config.anthropicKeySaved) {
       return { ok: false, message: 'Missing Anthropic API key.' };
     }
 
@@ -388,9 +531,9 @@ export async function runHandshakeCycle(trigger: 'alarm' | 'manual'): Promise<{ 
         triedOnPage.add(candidate.tweetId);
         let summary = `Handshake · Followers: ${picked.followers !== null ? picked.followers.toLocaleString() : 'any'} · Likes: ${candidate.likeCount}`;
 
-        if (config.typesafeApiKey.trim()) {
+        if (config.typesafeKeySaved) {
           await setRunStep(stats, 62, `Handshake: evaluating @${candidate.authorHandle} with Jev...`);
-          const jev = await evaluatePostWithJev(config.typesafeApiKey, candidate, config.niches);
+          const jev = await evaluatePostWithJev(bridgeUrlFor(config), candidate, config.niches);
           summary = `${summary} · ${jev.summary}`;
           if (jev.intent === 'off_topic' || (jev.intent !== 'networking' && !jev.relevant) || jev.noul < 0.35) {
             await recordRepliedTweet(candidate.tweetId, candidate.authorHandle);
@@ -564,6 +707,10 @@ export async function runDailyPost(trigger: 'alarm' | 'manual'): Promise<{ ok: b
   const todayStr = getLocalDateString();
 
   try {
+    if (config.dailyPost.via === 'zernio') {
+      await scheduleDailyPost(config, stats);
+      return { ok: true, message: 'The daily check-in is posted through Zernio by XRep Studio.' };
+    }
     if (trigger === 'alarm') {
       if (!config.dailyPost.enabled || stats.lastDailyPostDate === todayStr) {
         await scheduleDailyPost(config, stats);
@@ -584,7 +731,7 @@ export async function runDailyPost(trigger: 'alarm' | 'manual'): Promise<{ ok: b
 
     await setRunStep(stats, 30, 'Preparing daily check-in post...');
     const postText =
-      config.dailyPost.varyWithClaude && config.anthropicApiKey.trim()
+      config.dailyPost.varyWithClaude && config.anthropicKeySaved
         ? await generateDailyPostVariation(config, template)
         : template;
 
@@ -596,12 +743,11 @@ export async function runDailyPost(trigger: 'alarm' | 'manual'): Promise<{ ok: b
 
     const isDryRun = config.mode === 'dry_run';
     await setRunStep(stats, 85, isDryRun ? 'Simulating daily check-in post...' : 'Publishing daily check-in post...');
-    const res = await sendToTab<PostResult>(tabId, {
-      type: 'PUBLISH_POST',
-      postText,
-      typingSpeed: config.typingSpeed,
-      dryRun: isDryRun,
-    });
+    const res = await sendToTab<PostResult>(
+      tabId,
+      { type: 'PUBLISH_POST', postText, typingSpeed: config.typingSpeed, dryRun: isDryRun },
+      publishTimeoutMs(postText),
+    );
 
     if (!res.ok) {
       await appendLog({
@@ -756,7 +902,7 @@ export async function reconcileMissedAlarms(config?: ExtensionConfig, stats?: Da
   if (cfg.engagement?.followBackEnabled && (await isOverdueOrMissing(FOLLOW_BACK_ALARM_NAME, st.nextFollowBackAt))) {
     await scheduleFollowBack(cfg, st);
   }
-  if (cfg.engagement?.followerSyncEnabled && cfg.xHandle?.trim() && (await isOverdueOrMissing(FOLLOWER_SYNC_ALARM_NAME, st.nextFollowerSyncAt))) {
+  if (analyticsAllowed(cfg) && cfg.engagement?.followerSyncEnabled && cfg.xHandle?.trim() && (await isOverdueOrMissing(FOLLOWER_SYNC_ALARM_NAME, st.nextFollowerSyncAt))) {
     await scheduleFollowerSync(cfg, st);
   }
   if (cfg.productPosts?.enabled && (await isOverdueOrMissing(PRODUCT_POST_ALARM_NAME, st.nextProductPostAt))) {
@@ -818,7 +964,7 @@ export async function runProductPostCycle(
   const stats = await ensureTodayStats(config);
   const pp = config.productPosts;
 
-  if (!config.anthropicApiKey.trim()) {
+  if (!config.anthropicKeySaved) {
     return { ok: false, message: 'Missing Anthropic API key.' };
   }
   if (trigger === 'alarm' && !pp?.enabled) {
@@ -861,12 +1007,11 @@ export async function runProductPostCycle(
       await sleep(800);
       await waitForTabComplete(tabId);
       await sleep(2000);
-      const postRes = await sendToTab<PostResult>(tabId, {
-        type: 'PUBLISH_POST',
-        postText: queued.postText,
-        typingSpeed: config.typingSpeed,
-        dryRun: false,
-      });
+      const postRes = await sendToTab<PostResult>(
+        tabId,
+        { type: 'PUBLISH_POST', postText: queued.postText, typingSpeed: config.typingSpeed, dryRun: false },
+        publishTimeoutMs(queued.postText),
+      );
       if (!postRes.ok) {
         await addToPostQueue(queued);
         return { ok: false, message: `Auto-publish failed (${postRes.message}); saved to Drafts Queue.` };
@@ -888,6 +1033,54 @@ export async function runProductPostCycle(
   await recordTrigger(stats, 'product_posts', trigger, 'queued', 1, 0, 0, queued.title);
   if (pp?.enabled) await scheduleProductPost(config, stats);
   return { ok: true, post: queued, message: `Drafted "${queued.title}" to Post Queue.` };
+}
+
+/** How long a post approved in XRep Studio waits for a running cycle to finish before giving up. */
+export const APPROVED_POST_WAIT_MS = 180_000;
+
+/**
+ * Posts text the owner approved in XRep Studio, from XRep's own background window, never from
+ * the owner's tabs. Waits for a running cycle to finish first, so the two never share a tab.
+ */
+export async function publishApprovedXPost(
+  postText: string,
+  dryRun: boolean,
+  waitMs = APPROVED_POST_WAIT_MS,
+): Promise<PostResult> {
+  const until = Date.now() + waitMs;
+  while (isRunningCycle && Date.now() < until) await sleep(2000);
+  if (isRunningCycle) return { ok: false, reason: 'error', message: 'XRep was busy for too long; try again from XRep Studio.' };
+
+  const config = await getConfig();
+  const stats = await ensureTodayStats(config);
+  isRunningCycle = true;
+  try {
+    const tabId = await getOrCreateXTab(config, stats, 'https://x.com/compose/post');
+    await sleep(800);
+    await waitForTabComplete(tabId);
+    await sleep(2000);
+    return await sendToTab<PostResult>(
+      tabId,
+      {
+        type: 'PUBLISH_POST',
+        postText,
+        typingSpeed: config.typingSpeed,
+        dryRun,
+      },
+      publishTimeoutMs(postText),
+    );
+  } finally {
+    isRunningCycle = false;
+  }
+}
+
+/**
+ * How long a post may take to type and send. Human typing is about 2 characters per burst, and
+ * Chrome stretches each burst's pause to at least 1 second while XRep's window is hidden, so a
+ * long post needs about half a second per character. Never less than the usual 90 seconds.
+ */
+export function publishTimeoutMs(postText: string): number {
+  return Math.max(90_000, 30_000 + postText.length * 600);
 }
 
 export async function approveQueuedPost(
@@ -914,12 +1107,11 @@ export async function approveQueuedPost(
     await waitForTabComplete(tabId);
     await sleep(2000);
     const isDryRun = config.mode === 'dry_run';
-    const postRes = await sendToTab<PostResult>(tabId, {
-      type: 'PUBLISH_POST',
-      postText: textToPost,
-      typingSpeed: config.typingSpeed,
-      dryRun: isDryRun,
-    });
+    const postRes = await sendToTab<PostResult>(
+      tabId,
+      { type: 'PUBLISH_POST', postText: textToPost, typingSpeed: config.typingSpeed, dryRun: isDryRun },
+      publishTimeoutMs(textToPost),
+    );
     if (!postRes.ok) {
       await addToPostQueue({ ...item, postText: textToPost });
       return { ok: false, message: postRes.message };
@@ -979,7 +1171,7 @@ export async function scheduleFollowerSync(config?: ExtensionConfig, stats?: Dai
   const cfg = config ?? (await getConfig());
   const st = stats ?? (await ensureTodayStats(cfg));
 
-  if (!cfg.engagement?.followerSyncEnabled || !cfg.xHandle?.trim()) {
+  if (!analyticsAllowed(cfg) || !cfg.engagement?.followerSyncEnabled || !cfg.xHandle?.trim()) {
     st.nextFollowerSyncAt = undefined;
     await saveStats(st);
     return;
@@ -1019,6 +1211,9 @@ export async function runFollowerSyncCycle(
   let scheduledNext = false;
 
   try {
+    if (!analyticsAllowed(config)) {
+      return { ok: true, message: 'Analytics off: follower sync skipped.' };
+    }
     const cleanHandle = (config.xHandle ?? '').trim().replace(/^@/, '');
     if (!cleanHandle) {
       return { ok: false, message: 'Set your X handle in Settings first to sync followers.' };
@@ -1122,6 +1317,7 @@ export async function runFollowerSyncCycle(
     await saveStats(stats);
     if (
       !scheduledNext &&
+      analyticsAllowed(config) &&
       config.engagement?.followerSyncEnabled &&
       config.xHandle?.trim() &&
       (trigger === 'alarm' || (stats.nextFollowerSyncAt && stats.nextFollowerSyncAt <= Date.now()))
@@ -1161,7 +1357,7 @@ export async function runMentionsCycle(trigger: 'alarm' | 'manual' = 'manual'): 
         return { ok: true, message: 'Deferred mentions for inter-track spacing / cooldown.' };
       }
     }
-    if (!config.anthropicApiKey.trim()) {
+    if (!config.anthropicKeySaved) {
       return { ok: false, message: 'Missing Anthropic API key.' };
     }
     if (stats.mentionRepliesSent >= config.engagement.maxMentionRepliesPerDay) {
@@ -1209,6 +1405,15 @@ export async function runMentionsCycle(trigger: 'alarm' | 'manual' = 'manual'): 
     const chosen = scanRes.tweets[0];
     await setRunStep(stats, 55, `Drafting reply back to @${chosen.authorHandle}...`);
     const replyText = await generateMentionReply(config, chosen);
+    if (replyText === null) {
+      // Hostile, "you're a bot", or spam: no reply, and never pick this comment again.
+      await recordRepliedTweet(chosen.tweetId, chosen.authorHandle);
+      stats.status = 'idle';
+      stats.statusMessage = `Skipped @${chosen.authorHandle}'s comment: hostile or about automation.`;
+      await saveStats(stats);
+      await recordTrigger(stats, 'mentions', trigger, 'skipped', 0, 0, 0, stats.statusMessage);
+      return { ok: true, message: stats.statusMessage };
+    }
 
     await setRunStep(stats, 78, `Opening @${chosen.authorHandle}'s comment...`);
     await chrome.tabs.update(tabId, { url: chosen.url });
@@ -1321,8 +1526,11 @@ export async function runFollowBackCycle(trigger: 'alarm' | 'manual' = 'manual')
       return { ok: true, message: `Daily follow-back cap (${config.engagement.maxFollowBacksPerDay}) reached.` };
     }
 
-    await setRunStep(stats, 35, 'Checking followers in Notifications...');
-    const tabId = await getOrCreateXTab(config, stats, 'https://x.com/notifications');
+    // The followers list shows "Follow back" on everyone the owner does not follow yet.
+    const ownHandle = (config.xHandle ?? '').trim().replace(/^@/, '');
+    const followBackUrl = ownHandle ? `https://x.com/${ownHandle}/followers` : 'https://x.com/notifications';
+    await setRunStep(stats, 35, ownHandle ? 'Checking your followers...' : 'Checking followers in Notifications...');
+    const tabId = await getOrCreateXTab(config, stats, followBackUrl);
     await sleep(800);
     await waitForTabComplete(tabId);
     await sleep(2500);
@@ -1434,7 +1642,8 @@ async function pickCandidateMatchingFollowers(
     });
   const pool = newestFirst.slice(0, Math.min(8, newestFirst.length)).sort(() => Math.random() - 0.5);
 
-  if (minF <= 0 && maxF <= 0) {
+  // With analytics off, the follower range is not enforced: no profile visits for follower counts.
+  if (!analyticsAllowed(config) || (minF <= 0 && maxF <= 0)) {
     return pool[0] ? { candidate: pool[0], followers: null } : null;
   }
 
@@ -1491,12 +1700,14 @@ async function pauseForSafety(
   status: DailyStats['status'],
   message: string,
 ): Promise<void> {
+  // Say why automation was switched off: the status line is overwritten by the next run.
+  await sendDebugLog('WARN', 'automation', `Automation switched off (${status}): ${message}`).catch(() => undefined);
+  // The Automation switch alone stops every track. The track switches are the owner's choices in the
+  // Mac app; they used to be switched off here too, and stayed off after Automation came back on.
   config.enabled = false;
-  config.handshake.enabled = false;
-  config.engagement.replyToMentionsEnabled = false;
-  config.engagement.followBackEnabled = false;
-  config.engagement.followerSyncEnabled = false;
-  await saveConfig(config);
+  await updateConfig((c) => {
+    c.enabled = false;
+  });
   stats.status = status;
   stats.statusMessage = message;
   stats.nextRunAt = undefined;
@@ -1561,7 +1772,7 @@ export async function runCycle(trigger: 'alarm' | 'manual'): Promise<void> {
       }
     }
 
-    if (!config.anthropicApiKey.trim()) {
+    if (!config.anthropicKeySaved) {
       stats.status = 'error';
       stats.statusMessage = 'Missing Anthropic API key. Add it in Settings.';
       await saveStats(stats);
@@ -1628,7 +1839,7 @@ export async function runCycle(trigger: 'alarm' | 'manual'): Promise<void> {
       }
 
       if (scanRes.tweets.length === 0) {
-        lastSkipMessage = `No eligible posts found for "${target.label}".`;
+        lastSkipMessage = `No eligible posts found for "${target.label}". ${scanRes.diagnostics ?? ''}`.trim();
         continue;
       }
 
@@ -1651,9 +1862,9 @@ export async function runCycle(trigger: 'alarm' | 'manual'): Promise<void> {
         let detectedIntent: PostIntent | undefined;
         let viralityScore: number | undefined;
 
-        if (config.typesafeApiKey.trim()) {
+        if (config.typesafeKeySaved) {
           await setRunStep(stats, 65, `Evaluating @${candidate.authorHandle} post with Jev...`);
-          const jev = await evaluatePostWithJev(config.typesafeApiKey, candidate, config.niches);
+          const jev = await evaluatePostWithJev(bridgeUrlFor(config), candidate, config.niches);
           summary = `${summary} · ${jev.summary}`;
           detectedIntent = jev.intent;
           viralityScore = jev.virality;
@@ -1757,13 +1968,27 @@ export async function runCycle(trigger: 'alarm' | 'manual'): Promise<void> {
       92,
       isDryRun ? `Simulating reply to @${chosen.authorHandle}...` : `Typing & sending reply to @${chosen.authorHandle}...`,
     );
-    const postRes = await sendToTab<PostResult>(tabId, {
+    let postRes = await sendToTab<PostResult>(tabId, {
       type: 'POST_REPLY',
       tweetId: chosen.tweetId,
       replyText,
       typingSpeed: config.typingSpeed,
       dryRun: isDryRun,
     });
+
+    // X does not always draw the reply box under the post in a background tab. Its compose page,
+    // set up as a reply to this post and prefilled, is only a composer, so try that once.
+    if (!postRes.ok && postRes.message.startsWith('Reply composer did not open')) {
+      const firstTry = postRes.message;
+      await setRunStep(stats, 94, `Replying to @${chosen.authorHandle} from X's compose page...`);
+      const intentUrl = `https://x.com/intent/post?in_reply_to=${encodeURIComponent(chosen.tweetId)}&text=${encodeURIComponent(replyText)}`;
+      await chrome.tabs.update(tabId, { url: intentUrl });
+      await sleep(800);
+      await waitForTabComplete(tabId);
+      await sleep(2000);
+      postRes = await sendToTab<PostResult>(tabId, { type: 'POST_REPLY_COMPOSE_PAGE', replyText, dryRun: isDryRun });
+      if (!postRes.ok) postRes = { ...postRes, message: `${postRes.message} First try: ${firstTry}` };
+    }
 
     if (!postRes.ok) {
       if (postRes.reason === 'challenge') {
@@ -1791,6 +2016,9 @@ export async function runCycle(trigger: 'alarm' | 'manual'): Promise<void> {
         filterDetails: filterSummary,
         error: postRes.message,
       });
+      // Don't pick this post again: a post that could not take a reply (limited replies, missing
+      // composer) failed again on every later run. This also starts the author's cooldown.
+      await recordRepliedTweet(chosen.tweetId, chosen.authorHandle);
       stats.status = 'error';
       stats.statusMessage = postRes.message;
       await saveStats(stats);

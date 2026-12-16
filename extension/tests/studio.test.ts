@@ -82,7 +82,7 @@ describe('studio & bridge client', () => {
     const store = setupStorage();
     await saveConfig({
       ...DEFAULT_CONFIG,
-      anthropicApiKey: 'sk-ant-test',
+      anthropicKeySaved: true,
       xHandle: '@sedhu_dev',
       productPosts: { ...DEFAULT_CONFIG.productPosts!, bridgeUrl: '' },
     });
