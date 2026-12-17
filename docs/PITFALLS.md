@@ -32,6 +32,15 @@
 - Test: mac/Tests/XRepMacTests/PostImageTests.swift ("Comic with me…": fal 500 shows characterError; 4 POSTs each with timeoutInterval >= 180)
 - Linear: none
 
+### P-002 — a fix applied to one reply path, not its copies
+- Date: 2026-12-17 · Feature: x-reply-tracks · Caught in: production (owner's Recent Activity)
+- Missed by: implementer · Caught by: user ("how are we missing this in the tests?")
+- What happened: X leaves out the reply box in a covered window. Auto-replies got a fallback (reply from X's compose page); Handshake, Mentions and approving a queued reply each had their own copy of the POST_REPLY call without it, so they failed every run while the window was covered. Mentions also returned on failure with no log entry, and a queued reply was removed from the queue before posting and lost when posting failed.
+- Root cause (retro): implementation and tests. The reply step was copied four times, so the fix landed in one copy. The test fake answered every unknown content-script message with { ok: true }, so the compose-page step was never exercised, and every test used a fake where the reply box always worked.
+- Prevention: one shared reply step (postReplyWithFallback) for every reply path; a table test runs every reply path against "reply box not drawn", both with the fallback working and failing. A new reply path is added to that table.
+- Test: extension/tests/orchestrator.test.ts ("<path>: reply box under the post not drawn (covered window)"; fails for all four paths with the fallback disabled)
+- Linear: none
+
 ## Retired
 
 ## Completed

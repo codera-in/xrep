@@ -48,12 +48,23 @@ export function buildSystemPrompt(
   return parts.join('\n\n');
 }
 
+/**
+ * Share of replies that end with one question about the other person's own work. Questions like
+ * "what are you building?" bring people to the profile; the reply style otherwise leans to plain
+ * statements. Chosen in code, since a model asked to do something "half the time" does not.
+ */
+export const REPLY_QUESTION_SHARE = 0.5;
+
+export const ASK_ABOUT_THEM_HINT =
+  '\nEnd this reply with ONE short, specific question about what they are building or a concrete detail of their post (for example what it does, who it is for, what broke). Not a generic "what do you think?", and not about the user.';
+
 export async function generateReply(
   config: Pick<ExtensionConfig, 'anthropicKeySaved' | 'productPosts' | 'claudeModel' | 'personaPrompt' | 'userBio' | 'niches'>,
   tweet: Pick<TweetCandidate, 'authorHandle' | 'authorName' | 'text'>,
   fetchFn: typeof fetch = fetch,
   detectedIntent?: PostIntent,
   viralityScore?: number,
+  askAboutThem: boolean = Math.random() < REPLY_QUESTION_SHARE,
 ): Promise<string | null> {
   if (!config.anthropicKeySaved) {
     throw new Error('Anthropic API key is not configured.');
@@ -65,7 +76,7 @@ export async function generateReply(
     typeof viralityScore === 'number' && viralityScore >= 2
       ? `\nThis post has high virality potential (${viralityScore}/3) — keep the reply playful and punchy, but never at the cost of honesty.`
       : '\nKeep the tone light and a little fun.';
-  const userMessage = `Post by ${tweet.authorName || tweet.authorHandle} (@${tweet.authorHandle}):\n"${tweet.text}"${intentHint}${funHint}\n\nWrite a natural reply:`;
+  const userMessage = `Post by ${tweet.authorName || tweet.authorHandle} (@${tweet.authorHandle}):\n"${tweet.text}"${intentHint}${funHint}${askAboutThem ? ASK_ABOUT_THEM_HINT : ''}\n\nWrite a natural reply:`;
 
   const response = await fetchFn(claudeUrl(config), {
     method: 'POST',

@@ -23,6 +23,7 @@ function setupChromeEnv(options?: {
   scanResponse?: unknown;
   followerResponse?: unknown;
   postResponse?: unknown;
+  composePageResponse?: unknown;
   publishResponse?: unknown;
   followBackResponse?: unknown;
   followerScanResponse?: unknown;
@@ -91,6 +92,9 @@ function setupChromeEnv(options?: {
         }
         if (msg.type === 'POST_REPLY') {
           return options?.postResponse ?? { ok: true };
+        }
+        if (msg.type === 'POST_REPLY_COMPOSE_PAGE') {
+          return options?.composePageResponse ?? { ok: true };
         }
         if (msg.type === 'PUBLISH_POST') {
           return options?.publishResponse ?? { ok: true };
@@ -535,8 +539,91 @@ describe('orchestrator & background', () => {
     expect((rlStore['xrep_stats'] as { cooldownUntil?: number }).cooldownUntil).toBeGreaterThan(Date.now());
   });
 
+  // One case for EVERY place XRep replies. The compose-page fallback once lived in auto-replies only,
+  // and Handshake, Mentions and approving a queued reply failed whenever XRep's window was covered.
+  // A new reply path must be added to this table.
+  describe.each([
+    ['auto-reply', async () => { await runCycle('manual'); }, (s: Record<string, unknown>) => (s['xrep_stats'] as { repliesSent: number }).repliesSent],
+    ['handshake', async () => { await runHandshakeCycle('manual'); }, (s: Record<string, unknown>) => (s['xrep_stats'] as { handshakesSent: number }).handshakesSent],
+    ['mentions', async () => { await runMentionsCycle('manual'); }, (s: Record<string, unknown>) => (s['xrep_stats'] as { mentionRepliesSent: number }).mentionRepliesSent],
+    ['queued reply', async () => {
+      await addToQueue({ id: 'q1', createdAt: Date.now(), tweetId: 't1', tweetUrl: 'https://x.com/u/status/t1',
+        authorHandle: 'u', tweetText: 'building', replyText: 'nice', niche: '#buildinpublic' });
+      await approveQueuedReply('q1');
+    }, (s: Record<string, unknown>) => (s['xrep_stats'] as { repliesSent: number }).repliesSent],
+  ])('%s: reply box under the post not drawn (covered window)', (_name, run, sentCount) => {
+    async function setup(composePageResponse?: unknown) {
+      const env = setupChromeEnv({
+        postResponse: { ok: false, message: 'Reply composer did not open (post page; page hidden; text boxes: none).' },
+        composePageResponse,
+      });
+      await saveConfig({
+        ...DEFAULT_CONFIG,
+        enabled: true,
+        anthropicKeySaved: true,
+        handshake: { ...DEFAULT_CONFIG.handshake, enabled: true },
+        engagement: { ...DEFAULT_CONFIG.engagement, replyToMentionsEnabled: true },
+      });
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({ content: [{ type: 'text', text: 'building easydp.in for dpdp compliance, what are you shipping?' }] }),
+      }));
+      const urls: string[] = [];
+      const realUpdate = chrome.tabs.update as (i: number, p: unknown) => Promise<unknown>;
+      (chrome.tabs.update as unknown) = async (id: number, props: { url?: string }) => {
+        if (props.url) urls.push(props.url);
+        return realUpdate(id, props);
+      };
+      return { ...env, urls };
+    }
+
+    it('replies from X’s compose page instead', async () => {
+      const { store, urls } = await setup();
+      await run();
+      expect(urls.some((u) => u.startsWith('https://x.com/intent/post?in_reply_to='))).toBe(true);
+      expect(sentCount(store)).toBe(1);
+    });
+
+    it('when that fails too, the failure is visible and nothing is lost', async () => {
+      const { store } = await setup({ ok: false, message: 'Compose page did not load.' });
+      await run();
+      expect(sentCount(store)).toBe(0);
+      const failedLog = (await getLogs()).some((l) => l.outcome === 'failed');
+      const stillQueued = JSON.stringify(store).includes('"id":"q1"');
+      expect(failedLog || stillQueued).toBe(true);
+    });
+  });
+
+  it('handshake replies from the compose page when the reply box under the post is not drawn', async () => {
+    const { store } = setupChromeEnv({ postResponse: { ok: false, message: 'Reply composer did not open (page hidden).' } });
+    await saveConfig({
+      ...DEFAULT_CONFIG,
+      enabled: true,
+      anthropicKeySaved: true,
+      handshake: { ...DEFAULT_CONFIG.handshake, enabled: true },
+    });
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ content: [{ type: 'text', text: 'hey! building easydp.in for dpdp compliance' }] }),
+    }));
+    const updated: string[] = [];
+    const realUpdate = chrome.tabs.update;
+    (chrome.tabs.update as unknown) = async (id: number, props: { url?: string }) => {
+      if (props.url) updated.push(props.url);
+      return (realUpdate as (i: number, p: unknown) => Promise<unknown>)(id, props);
+    };
+
+    const res = await runHandshakeCycle('manual');
+    expect(res.ok).toBe(true);
+    expect(updated.some((u) => u.startsWith('https://x.com/intent/post?in_reply_to='))).toBe(true);
+    expect((store['xrep_stats'] as { handshakesSent: number }).handshakesSent).toBe(1);
+  });
+
   it('records a failed handshake post, marks the post as tried, and tells the Mac log', async () => {
-    const { store } = setupChromeEnv({ postResponse: { ok: false, message: 'Reply composer did not open.' } });
+    const { store } = setupChromeEnv({
+      postResponse: { ok: false, message: 'Reply composer did not open.' },
+      composePageResponse: { ok: false, message: 'Compose page did not load.' },
+    });
     await saveConfig({
       ...DEFAULT_CONFIG,
       enabled: true,

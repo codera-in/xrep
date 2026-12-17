@@ -238,6 +238,7 @@ public enum ClaudeService {
         \(topicRule(idea))
         \(truthRule)
         If the opening hook claims something the context does not support, rewrite the hook so it is true.
+        Plain text only: LinkedIn and X show markdown as literal symbols, so never use **bold**, *italics*, # headings or backticks. For a list, start lines with "1." or "→". Emphasis comes from short lines, not symbols.
         Return ONLY valid JSON: {"title":"short 4-7 word angle","postText":"exact post text"}
         """
         let user = [
@@ -251,12 +252,55 @@ public enum ClaudeService {
         let cleaned = res.text
             .replacingOccurrences(of: #"^```(?:json)?\s*|\s*```$"#, with: "", options: .regularExpression)
             .trimmingCharacters(in: .whitespacesAndNewlines)
-        if let data = cleaned.data(using: .utf8),
-           let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-           let postText = obj["postText"] as? String {
-            let title = (obj["title"] as? String) ?? format.label
-            return (title, postText.trimmingCharacters(in: .whitespacesAndNewlines), res.inputTokens, res.outputTokens)
+        if let parsed = parsePostJSON(cleaned) {
+            return (parsed.title ?? format.label, plainPostText(parsed.postText), res.inputTokens, res.outputTokens)
         }
-        return (format.label, cleaned, res.inputTokens, res.outputTokens)
+        return (format.label, plainPostText(cleaned), res.inputTokens, res.outputTokens)
+    }
+
+    /// LinkedIn and X show markdown as literal symbols ("**1. How long…**"), which reads as AI text.
+    /// Removes **bold**, __bold__, *italic* / _italic_ around words, "# " headings and backticks;
+    /// keeps "1." lists, arrows, hashtags, ₹ amounts and asterisks used as plain characters (a lone "*").
+    public static func plainPostText(_ text: String) -> String {
+        var t = text
+        t = t.replacingOccurrences(of: "**", with: "").replacingOccurrences(of: "__", with: "")
+        // *word* or *a few words* → the words (not "5 * 3", not a lone "*").
+        t = t.replacingOccurrences(of: #"(?<![\w*])\*(?=\S)([^*\n]+?)(?<=\S)\*(?![\w*])"#, with: "$1", options: .regularExpression)
+        t = t.replacingOccurrences(of: #"(?<![\w_])_(?=\S)([^_\n]+?)(?<=\S)_(?![\w_])"#, with: "$1", options: .regularExpression)
+        t = t.replacingOccurrences(of: #"(?m)^#{1,6}\s+"#, with: "", options: .regularExpression)
+        t = t.replacingOccurrences(of: "`", with: "")
+        return t
+    }
+
+    /// Reads {"title": "...", "postText": "..."}. Strict JSON first; when Claude leaves quotes inside
+    /// the post unescaped (a quoted question, say), the strict parse fails, so the post is taken from
+    /// between `"postText": "` and the last quote before the closing brace. Raw JSON used to be saved
+    /// as the post (Dec 17 2026).
+    static func parsePostJSON(_ raw: String) -> (title: String?, postText: String)? {
+        let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let s = text.firstIndex(of: "{"), let e = text.lastIndex(of: "}"), s < e,
+           let obj = try? JSONSerialization.jsonObject(with: Data(text[s...e].utf8)) as? [String: Any],
+           let post = (obj["postText"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !post.isEmpty {
+            return ((obj["title"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), post)
+        }
+        guard let key = text.range(of: #""postText"\s*:\s*""#, options: .regularExpression),
+              let close = text.range(of: #""\s*\}\s*$"#, options: .regularExpression),
+              key.upperBound <= close.lowerBound else { return nil }
+        let post = unescapeJSON(String(text[key.upperBound..<close.lowerBound])).trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !post.isEmpty else { return nil }
+        var title: String?
+        if let t = text.range(of: #""title"\s*:\s*""#, options: .regularExpression),
+           let end = text.range(of: #""\s*,\s*"postText""#, options: .regularExpression), t.upperBound <= end.lowerBound {
+            title = unescapeJSON(String(text[t.upperBound..<end.lowerBound]))
+        }
+        return (title, post)
+    }
+
+    private static func unescapeJSON(_ s: String) -> String {
+        s.replacingOccurrences(of: #"\\"#, with: "\u{0}")
+            .replacingOccurrences(of: #"\n"#, with: "\n")
+            .replacingOccurrences(of: #"\t"#, with: "\t")
+            .replacingOccurrences(of: #"\""#, with: "\"")
+            .replacingOccurrences(of: "\u{0}", with: "\\")
     }
 }

@@ -1,5 +1,6 @@
 import { executionDetail } from '../shared/executionLine';
 import { clearLogs } from '../shared/storage';
+import { CHECKIN_STATUS_KEY, checkInCardText, type CheckInStatus } from '../shared/checkInCard';
 import type { DailyStats, DesktopBridgeStatus, ExtensionConfig, QueuedPost, QueuedReply, ReplyLogEntry } from '../shared/types';
 
 interface StateResponse {
@@ -73,6 +74,35 @@ const liveProgressBar = document.getElementById('liveProgressBar') as HTMLDivEle
 const logList = document.getElementById('logList') as HTMLDivElement;
 const logCount = document.getElementById('logCount') as HTMLSpanElement;
 const clearActivityBtn = document.getElementById('clearActivityBtn') as HTMLButtonElement;
+
+/**
+ * When the Mac app posts the check-in through Zernio, the card shows the Mac's times, a "via Zernio"
+ * tag and a link to the last one, and hides Run now (it would post a second check-in from Chrome).
+ */
+async function showZernioCheckIn(): Promise<void> {
+  const stored = await chrome.storage?.local?.get?.(CHECKIN_STATUS_KEY).catch(() => ({}));
+  const card = checkInCardText((stored as Record<string, CheckInStatus> | undefined)?.[CHECKIN_STATUS_KEY]);
+  const runBtn = document.querySelector<HTMLButtonElement>('button[data-run-track="checkin"]');
+  const viaTag = document.getElementById('checkInViaText');
+  if (!card) {
+    if (runBtn) runBtn.hidden = false;
+    if (viaTag) viaTag.hidden = true;
+    return;
+  }
+  if (runBtn) runBtn.hidden = true;
+  if (viaTag) viaTag.hidden = false;
+  lastCheckInText.textContent = card.last;
+  if (card.lastUrl && /^https:\/\/(x|twitter)\.com\//.test(card.lastUrl)) {
+    const link = document.createElement('a');
+    link.href = card.lastUrl;
+    link.target = '_blank';
+    link.rel = 'noopener';
+    link.textContent = ' ↗';
+    link.title = 'Open the last check-in on X';
+    lastCheckInText.append(link);
+  }
+  nextCheckInText.textContent = card.next;
+}
 
 function formatLastTime(ts?: number): string {
   if (!ts) return 'Last: —';
@@ -166,6 +196,7 @@ function render(state: StateResponse): void {
   } else {
     nextCheckInText.textContent = config.dailyPost?.enabled ? 'Next: Pending' : 'Off';
   }
+  void showZernioCheckIn();
 
   // Track 4 & 5: Mentions & Follow-Back
   mentionsCountText.textContent = `${stats.mentionRepliesSent ?? 0}/${config.engagement?.maxMentionRepliesPerDay ?? 20}`;

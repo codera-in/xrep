@@ -395,4 +395,43 @@ struct ZernioTests {
         let ist = TimeZone(identifier: "Asia/Kolkata")!
         #expect(ZernioClient.wallClock(Date(timeIntervalSince1970: 0), in: ist) == "1970-01-01T05:30:00")
     }
+
+    @Test("Review tabs: a scheduled post moves from To review to Scheduled (one row), then to Sent")
+    func reviewTabs() async {
+        let (store, fake, tmp) = makeStore()
+        defer { try? FileManager.default.removeItem(at: tmp) }
+        fake.reply("GET /api/v1/accounts", accountsJSON)
+        fake.reply("POST /api/v1/posts", 201, #"{"post":{"_id":"p1","status":"scheduled"}}"#)
+        let now = Date()
+        let draft = xDraft(store, at: now.addingTimeInterval(3600))
+        _ = xDraft(store, text: "second draft", at: nil)
+        #expect(store.count(.toReview) == 2)
+
+        await store.approve(draft.id, now: now)
+        #expect(store.count(.toReview) == 1)
+        #expect(store.scheduledRows.count == 1)                 // the draft and its job are one row
+        #expect(store.scheduledRows.first?.draftId == draft.id) // so Undo works from the Scheduled tab
+        #expect(store.count(.sent) == 0)
+        #expect(store.scheduling.isEmpty)
+        #expect(store.scheduleErrors.isEmpty)
+
+        if let i = store.jobs.firstIndex(where: { $0.zernioPostId == "p1" }) { store.jobs[i].status = .completed }
+        #expect(store.count(.scheduled) == 0)
+        #expect(store.count(.sent) == 1)
+    }
+
+    @Test("Zernio refusing shows its reason on the card, and the spinner state clears")
+    func scheduleError() async {
+        let (store, fake, tmp) = makeStore()
+        defer { try? FileManager.default.removeItem(at: tmp) }
+        fake.reply("GET /api/v1/accounts", accountsJSON)
+        fake.reply("POST /api/v1/posts", 400, #"{"error":"token expired"}"#)
+        let draft = xDraft(store, at: Date().addingTimeInterval(3600))
+
+        await store.approve(draft.id)
+        #expect(store.scheduling.isEmpty)
+        #expect(store.scheduleErrors[draft.id]?.hasPrefix("Zernio:") == true)
+        #expect(store.count(.toReview) == 1)
+        #expect(store.count(.scheduled) == 0)
+    }
 }

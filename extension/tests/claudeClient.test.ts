@@ -85,6 +85,25 @@ describe('claudeClient', () => {
     expect(init.headers['anthropic-dangerous-direct-browser-access']).toBeUndefined();
   });
 
+  it('asks about their project only when chosen, and chooses about half the time', async () => {
+    const mockFetch = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ content: [{ type: 'text', text: 'nice' }] }) });
+    const config = { anthropicKeySaved: true, claudeModel: 'm', personaPrompt: 'p', userBio: 'b', niches: [] };
+    const tweet = { authorHandle: 'a', authorName: 'A', text: 'shipped v1' };
+    const userText = (i: number) => JSON.parse(mockFetch.mock.calls[i][1].body).messages[0].content as string;
+
+    await generateReply(config, tweet, mockFetch as unknown as typeof fetch, undefined, undefined, true);
+    await generateReply(config, tweet, mockFetch as unknown as typeof fetch, undefined, undefined, false);
+    expect(userText(0)).toContain('question about what they are building');
+    expect(userText(1)).not.toContain('question about what they are building');
+
+    const random = vi.spyOn(Math, 'random').mockReturnValueOnce(0.2).mockReturnValueOnce(0.8);
+    await generateReply(config, tweet, mockFetch as unknown as typeof fetch);
+    await generateReply(config, tweet, mockFetch as unknown as typeof fetch);
+    random.mockRestore();
+    expect(userText(2)).toContain('question about what they are building');
+    expect(userText(3)).not.toContain('question about what they are building');
+  });
+
   it('returns null when Claude returns SKIP for off-topic posts', async () => {
     const mockFetch = vi.fn().mockResolvedValue({
       ok: true,

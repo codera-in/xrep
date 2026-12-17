@@ -17,19 +17,55 @@ struct QueueView: View {
                 ServiceIssuesBanner(store: store)
                 banner
 
-                if store.drafts.isEmpty {
-                    Text("No drafts waiting. Daily drafts arrive at 08:00 for each account with daily drafts on (Settings → Accounts).")
-                        .foregroundStyle(.secondary)
-                } else {
-                    ForEach($store.drafts) { $draft in
-                        draftCard($draft)
+                Picker("", selection: $store.reviewTab) {
+                    ForEach(ReviewTab.allCases) { t in
+                        Text("\(t.title)  \(store.count(t))").tag(t)
                     }
                 }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .fixedSize()
 
-                Divider()
-                jobsList
+                switch store.reviewTab {
+                case .toReview:
+                    if store.draftsToReview.isEmpty {
+                        Text("No drafts waiting. Daily drafts arrive at 08:00 for each account with daily drafts on (Settings → Accounts).")
+                            .foregroundStyle(.secondary)
+                    } else {
+                        ForEach($store.drafts) { $draft in
+                            if draft.approved != true { draftCard($draft) }
+                        }
+                    }
+                case .scheduled:
+                    scheduledList
+                case .sent:
+                    jobsList
+                }
             }
             .padding(16)
+        }
+    }
+
+    private var scheduledList: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            let rows = store.scheduledRows
+            if rows.isEmpty {
+                Text("Nothing scheduled. Schedule a draft in To review and it waits here until it posts.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            ForEach(rows) { row in
+                HStack {
+                    Text(row.accountLabel).font(.caption.bold())
+                    Text(row.text.prefix(90)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    Spacer()
+                    Text(row.at.map { whenText(max($0, Date())) } ?? "when Chrome picks it up")
+                        .font(.caption.bold()).foregroundStyle(.orange)
+                    if let id = row.draftId {
+                        Button("Undo") { Task { await store.undoApprove(id) } }.controlSize(.small)
+                    }
+                }
+                .padding(.vertical, 3)
+            }
         }
     }
 
@@ -72,6 +108,7 @@ struct QueueView: View {
     private func draftCard(_ draft: Binding<QueuedPostDraft>) -> some View {
         let d = draft.wrappedValue
         let approved = d.approved == true
+        let sending = store.scheduling.contains(d.id)
         GroupBox {
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
@@ -128,7 +165,7 @@ struct QueueView: View {
                 }
 
                 HStack {
-                    Text(statusLine(d)).font(.caption).foregroundStyle(approved ? Color.green : Color.secondary)
+                    Text(sending ? "Sending to Zernio…" : statusLine(d)).font(.caption).foregroundStyle(approved ? Color.green : Color.secondary)
                     Spacer()
                     if approved {
                         Button("Undo") { Task { await store.undoApprove(d.id) } }
@@ -144,16 +181,34 @@ struct QueueView: View {
                             .disabled(redrafting.contains(d.id))
                         }
                         Button("Discard", role: .destructive) { discard(d) }
+                            .disabled(sending)
                         // X without Zernio (or in Dry Run) keeps the Chrome path; LinkedIn only goes through Zernio.
-                        Button(blocker == nil ? "Schedule on Zernio · \(store.currentLabel(d))" : (d.platform == .x ? "Approve" : "Schedule on Zernio · \(store.currentLabel(d))")) {
+                        Button {
                             Task { await store.approve(d.id) }
+                        } label: {
+                            if sending {
+                                HStack(spacing: 6) {
+                                    ProgressView().controlSize(.small)
+                                    Text("Scheduling…")
+                                }
+                            } else {
+                                Text(blocker == nil ? "Schedule on Zernio · \(store.currentLabel(d))" : (d.platform == .x ? "Approve" : "Schedule on Zernio · \(store.currentLabel(d))"))
+                            }
                         }
                         .buttonStyle(.borderedProminent)
-                        .disabled(d.postText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || (d.platform != .x && blocker != nil))
+                        .disabled(sending || d.postText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || (d.platform != .x && blocker != nil))
                     }
+                }
+
+                if !sending, let error = store.scheduleErrors[d.id] {
+                    Text(error)
+                        .font(.caption).foregroundStyle(.red)
+                        .textSelection(.enabled)
                 }
             }
             .padding(6)
+            .opacity(sending ? 0.7 : 1)
+            .disabled(sending)
         }
     }
 
@@ -205,12 +260,11 @@ struct QueueView: View {
 
     private var jobsList: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text("Sent (\(store.jobs.count))").font(.headline)
-            if store.jobs.isEmpty {
-                Text("Nothing sent yet. Approved posts appear here and go out at their time.")
+            if store.sentJobs.isEmpty {
+                Text("Nothing sent yet. Posts appear here once they go out.")
                     .font(.caption).foregroundStyle(.secondary)
             } else {
-                ForEach(store.jobs.prefix(15)) { job in
+                ForEach(store.sentJobs.prefix(30)) { job in
                     VStack(alignment: .leading, spacing: 4) {
                         HStack {
                             Text(job.accountLabel).font(.caption.bold())

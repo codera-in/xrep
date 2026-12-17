@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Check-in card mock</title>
+<style>
+  :root { --bg:#141414; --card:#1b1d21; --line:#30333a; --text:#eaeaea; --muted:#9a9a9a; --green:#30d158; --orange:#ff9f0a; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:13px -apple-system,BlinkMacSystemFont,"SF Pro Text",sans-serif; padding:24px 16px; }
+  h1 { font-size:18px; margin:0 0 4px; } .sub { color:var(--muted); margin:0 0 20px; }
+  .label { font-size:12px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:var(--muted); margin:18px 0 8px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:10px 12px; max-width:620px; }
+  .top, .bot { display:flex; justify-content:space-between; align-items:center; }
+  .top b { font-size:14px; } .cap { color:var(--muted); font-size:12px; }
+  .bot { margin-top:6px; color:var(--muted); font-size:12px; }
+  .btn { background:#2c2f35; border-radius:6px; padding:3px 9px; font-size:12px; margin-left:8px; color:var(--text); }
+  .via { color:var(--green); font-size:12px; }
+  .note { background:#202020; border-left:3px solid var(--green); padding:10px 12px; margin-top:22px; max-width:620px; line-height:1.55; color:#ccc; }
+</style>
+</head>
+<body>
+<h1>Daily Check-In card, when the Mac app posts it through Zernio</h1>
+<p class="sub">Mock for approval. Only this card in the extension popup changes.</p>
+
+<div class="label">Before</div>
+<div class="card">
+  <div class="top"><b>Daily Check-In</b><span class="cap">4–5d / wk <span class="btn">Run now</span></span></div>
+  <div class="bot"><span>Last: Dec 15, 9:30 PM</span><span>Next: Pending</span></div>
+</div>
+
+<div class="label">After: posted today</div>
+<div class="card">
+  <div class="top"><b>Daily Check-In</b><span class="cap"><span class="via">via Zernio</span> · 4–5d / wk</span></div>
+  <div class="bot"><span>Last: Today, 9:11 PM ↗</span><span>Next: tomorrow, 7:30–9:30 PM</span></div>
+</div>
+
+<div class="label">After: scheduled, not yet posted</div>
+<div class="card">
+  <div class="top"><b>Daily Check-In</b><span class="cap"><span class="via">via Zernio</span> · 4–5d / wk</span></div>
+  <div class="bot"><span>Last: Dec 16, 8:47 PM ↗</span><span>Next: today 9:10 PM (scheduled)</span></div>
+</div>
+
+<div class="label">After: a rest day</div>
+<div class="card">
+  <div class="top"><b>Daily Check-In</b><span class="cap"><span class="via">via Zernio</span> · 4–5d / wk</span></div>
+  <div class="bot"><span>Last: Dec 16, 8:47 PM ↗</span><span>Next: rest day today, back tomorrow</span></div>
+</div>
+
+<div class="note">
+  <b>What changes</b><br>
+  • The times come from the Mac app, which schedules the check-in on Zernio, not from Chrome's unused timer.<br>
+  • <b>Run now</b> is hidden in this mode: it would post a second check-in from Chrome. To post one now, use the Mac app.<br>
+  • ↗ opens the last check-in on X.<br>
+  • When the check-in goes through Chrome (no Zernio key), the card stays exactly as before.
+</div>
+</body>
+</html>

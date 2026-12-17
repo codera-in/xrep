@@ -72,14 +72,13 @@ describe('XRep window hidden during a page step', () => {
     expect(updates).toEqual([[XREP_WINDOW, { state: 'normal', focused: false }]]);
   });
 
-  it('brings a covered window forward for the step, then gives focus back to the owner', async () => {
+  it('never brings a covered window to the front, so the owner’s active window is never switched', async () => {
     vi.useFakeTimers();
     const updates = fakeChrome({ hidden: true, showsWhen: 'focused' });
     const pending = showXRepWindowIfHidden(1, XREP_WINDOW);
     await vi.runAllTimersAsync();
-    const giveBack = await pending;
-    expect(updates).toEqual([[XREP_WINDOW, { focused: true }]]);
-    await giveBack();
-    expect(updates[1]).toEqual([OWNER_WINDOW, { focused: true }]);
+    await (await pending)();
+    expect(updates).toEqual([]);
+    expect(OWNER_WINDOW).not.toBe(XREP_WINDOW);
   });
 });

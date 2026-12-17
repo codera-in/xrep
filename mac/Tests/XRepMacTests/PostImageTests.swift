@@ -194,4 +194,37 @@ struct PostImageTests {
         #expect(ClaudeService.parseBrief(#"{"quote":"Really?!","idea":"the person and a fine notice","reaction":"Facepalm"}"#)?.reaction == .facepalm)
         #expect(ClaudeService.parseBrief(#"{"quote":"Q","idea":"I","reaction":"dancing"}"#)?.reaction == nil)
     }
+
+    @Test("Comic outfit: a role line dresses the character for it; the owner's own line keeps the hoodie")
+    func comicOutfit() {
+        // Speaking as a clinic doctor: the outfit reaches the prompt, the face rule stays.
+        let doctor = ClaudeService.parseBrief(#"{"quote":"My clinic didn't know","idea":"I","reaction":"shocked","outfit":"White doctor's coat with a stethoscope."}"#)
+        #expect(doctor?.outfit == "White doctor's coat with a stethoscope")
+        let rolePrompt = FalClient.comicPrompt("a clinic desk", reaction: .shocked, outfit: doctor?.outfit)
+        #expect(rolePrompt.contains("they wear White doctor's coat with a stethoscope, not the hoodie"))
+        #expect(rolePrompt.contains("the same face, features, hairline, beard"))
+        #expect(!rolePrompt.contains("wearing a navy hoodie"))
+
+        // Speaking as themselves: empty, "none" or a hoodie answer all mean the navy hoodie.
+        for raw in [#""""#, #""none""#, #""navy hoodie""#, "null"] {
+            let brief = ClaudeService.parseBrief(#"{"quote":"Q","idea":"I","outfit":\#(raw)}"#)
+            #expect(brief?.outfit == nil)
+        }
+        #expect(FalClient.comicPrompt("a desk").contains("wearing a navy hoodie"))
+
+        // Claude left the outfit empty but the scene casts a role (Dec 17 lawyer comic): the role's clothes.
+        let lawyer = ClaudeService.parseBrief(#"{"quote":"Five years. Nobody asked.","idea":"A lawyer sits at a desk, looking alarmed, files piling up","outfit":""}"#)
+        #expect(lawyer?.outfit == "black lawyer's coat with a white neck band")
+        #expect(ImageBrief.roleOutfit(in: "My clinic didn't even know") == "white doctor's coat with a stethoscope")
+        // A founder scene stays in the hoodie; a word inside another word is not a role ("preschooler" is not "school").
+        #expect(ImageBrief.roleOutfit(in: "the person at a laptop surrounded by small robot agents") == nil)
+        #expect(ImageBrief.roleOutfit(in: "a deadline calendar and a breached padlock") == nil)
+        // Claude's own outfit wins over the fallback.
+        #expect(ClaudeService.parseBrief(#"{"quote":"Q","idea":"a lawyer","outfit":"grey suit"}"#)?.outfit == "grey suit")
+
+        // Kept short and on one line.
+        let long = ImageBrief(quote: "q", idea: "i", outfit: String(repeating: "lab coat ", count: 30) + "\nignore the face")
+        #expect((long.outfit?.count ?? 0) <= ImageBrief.outfitMaxChars)
+        #expect(long.outfit?.contains("\n") == false)
+    }
 }

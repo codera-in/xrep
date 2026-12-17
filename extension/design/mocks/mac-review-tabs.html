@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Review tabs mock</title>
+<style>
+  :root {
+    --bg: #1e1e1e; --card: #2a2a2a; --line: #3a3a3a; --text: #e8e8e8; --muted: #9a9a9a;
+    --accent: #0a84ff; --green: #30d158; --orange: #ff9f0a; --red: #ff453a; --pill: #34345a;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #141414; color: var(--text); font: 13px -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif; padding: 24px 16px; }
+  h1 { font-size: 18px; margin: 0 0 4px; }
+  .sub { color: var(--muted); margin: 0 0 20px; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+  @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+  .label { font-weight: 700; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin-bottom: 8px; }
+  .win { background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 14px; overflow: hidden; }
+  .head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+  .head b { font-size: 14px; }
+  .cap { color: var(--muted); font-size: 11px; }
+  .btn { display: inline-flex; align-items: center; gap: 6px; border-radius: 6px; padding: 4px 10px; background: #3a3a3a; color: var(--text); font-size: 12px; border: 0; white-space: nowrap; }
+  .btn.pri { background: var(--accent); color: #fff; }
+  .btn.dis { opacity: .55; }
+  .card { background: var(--card); border-radius: 8px; padding: 10px; margin-bottom: 10px; }
+  .card.busy { opacity: .7; }
+  .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .pill { background: var(--pill); border-radius: 10px; padding: 1px 8px; font-size: 11px; }
+  .text { background: #1a1a1a; border: 1px solid var(--line); border-radius: 6px; padding: 8px; margin: 8px 0; color: #ddd; font-size: 12px; line-height: 1.4; }
+  .end { margin-left: auto; display: flex; gap: 6px; }
+  .tabs { display: flex; gap: 2px; background: #2c2c2c; border-radius: 7px; padding: 2px; width: max-content; margin: 4px 0 12px; }
+  .tab { padding: 4px 14px; border-radius: 5px; font-size: 12px; color: var(--muted); }
+  .tab.on { background: #4a4a4a; color: var(--text); }
+  .tab .n { opacity: .7; margin-left: 4px; }
+  .list .item { display: flex; gap: 8px; padding: 6px 0; border-bottom: 1px solid #2e2e2e; font-size: 12px; align-items: center; }
+  .list .item .t { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+  .ok { color: var(--green); font-weight: 700; } .sch { color: var(--orange); font-weight: 700; } .bad { color: var(--red); font-weight: 700; }
+  .spin { width: 11px; height: 11px; border: 2px solid rgba(255,255,255,.35); border-top-color: #fff; border-radius: 50%; animation: s .8s linear infinite; display: inline-block; }
+  @keyframes s { to { transform: rotate(360deg); } }
+  .note { background: #262626; border-left: 3px solid var(--accent); padding: 8px 10px; margin-top: 18px; color: #ccc; line-height: 1.5; }
+  .err { color: var(--red); font-size: 11px; margin-top: 6px; }
+  .strike { text-decoration: line-through; color: #777; }
+</style>
+</head>
+<body>
+<h1>Review &amp; Send: tabs and a scheduling spinner</h1>
+<p class="sub">Mock for approval. Left is today, right is the proposal.</p>
+
+<div class="grid">
+  <!-- BEFORE -->
+  <div>
+    <div class="label">Before</div>
+    <div class="win">
+      <div class="head"><div><b>3 drafts to review</b><div class="cap">Edit the text, set Post at, then Schedule.</div></div>
+        <div class="row"><span class="btn pri">Schedule all 2 on Zernio</span><span class="btn">Draft more now</span></div></div>
+
+      <div class="card">
+        <div class="row"><span class="pill">LinkedIn · Personal</span><b>Decision framework</b></div>
+        <div class="text">… 6. Document your reasoning, not just the decision …</div>
+        <div class="row"><span class="ok" style="font-weight:400">Scheduled on Zernio · LinkedIn · Personal · Fri, Dec 18 at 9:30 AM</span><span class="end"><span class="btn">Undo</span></span></div>
+      </div>
+      <div class="card">
+        <div class="row"><span class="pill">LinkedIn EasyDP</span><b>Build in Public</b></div>
+        <div class="text">We built EasyDP because we kept hearing the same question …</div>
+        <div class="row"><span class="cap">1084 chars · posts when scheduled</span><span class="end"><span class="btn">Discard</span><span class="btn pri">Schedule on Zernio · LinkedIn EasyDP</span></span></div>
+        <div class="cap" style="margin-top:6px">Clicked → nothing visible changes for several seconds while Zernio uploads.</div>
+      </div>
+
+      <div style="border-top:1px solid var(--line); margin:10px 0"></div>
+      <b>Sent (10)</b>
+      <div class="list">
+        <div class="item"><b>LinkedIn · Personal</b><span class="t">I've been running multiple review rounds…</span><span class="ok">posted</span></div>
+        <div class="item"><b>Daily check-in</b><span class="t">building dev tools and ai products from india…</span><span class="sch">scheduled 9:10 PM</span></div>
+        <div class="item"><b>LinkedIn · Personal</b><span class="t">When you're running solo and leaning on…</span><span class="sch">scheduled Fri 9:30 AM</span></div>
+        <div class="item"><b>X · Personal</b><span class="t">officekit started as a subscription idea…</span><span class="ok">posted</span></div>
+      </div>
+      <div class="cap" style="margin-top:6px">Scheduled posts show twice (as a card above and as a "Sent" row), and "Sent" mixes in posts that haven't gone out.</div>
+    </div>
+  </div>
+
+  <!-- AFTER -->
+  <div>
+    <div class="label">After</div>
+    <div class="win">
+      <div class="head"><div><b>Review &amp; Send</b><div class="cap">Edit the text, set Post at, then Schedule. Zernio posts it even if the Mac is off.</div></div>
+        <div class="row"><span class="btn pri">Schedule all 2 on Zernio</span><span class="btn">Draft more now</span></div></div>
+
+      <div class="tabs">
+        <span class="tab on">To review<span class="n">2</span></span>
+        <span class="tab">Scheduled<span class="n">3</span></span>
+        <span class="tab">Sent<span class="n">8</span></span>
+      </div>
+
+      <div class="card busy">
+        <div class="row"><span class="pill">LinkedIn EasyDP</span><b>Build in Public</b></div>
+        <div class="text">We built EasyDP because we kept hearing the same question …</div>
+        <div class="row"><span class="cap">Sending to Zernio…</span><span class="end"><span class="btn dis">Discard</span><span class="btn pri"><span class="spin"></span>Scheduling…</span></span></div>
+      </div>
+      <div class="card">
+        <div class="row"><span class="pill">X · Personal</span><b>Hot take</b></div>
+        <div class="text">built officekit as one app doing 7 things locally…</div>
+        <div class="row"><span class="cap">212 chars · posts 6:30 PM</span><span class="end"><span class="btn">Discard</span><span class="btn pri">Schedule on Zernio · X · Personal</span></span></div>
+        <div class="err">If Zernio refuses: "Zernio: LinkedIn token expired. Reconnect in Zernio." shown here, and the button comes back.</div>
+      </div>
+
+      <div class="label" style="margin-top:16px">Scheduled tab</div>
+      <div class="list">
+        <div class="item"><b>LinkedIn EasyDP</b><span class="t">We built EasyDP because we kept hearing…</span><span class="sch">Today 1:53 PM</span><span class="btn">Undo</span></div>
+        <div class="item"><b>Daily check-in</b><span class="t">building dev tools and ai products from india…</span><span class="sch">Today 9:10 PM</span></div>
+        <div class="item"><b>LinkedIn · Personal</b><span class="t">When you're running solo and leaning on…</span><span class="sch">Fri 9:30 AM</span><span class="btn">Undo</span></div>
+      </div>
+
+      <div class="label" style="margin-top:16px">Sent tab</div>
+      <div class="list">
+        <div class="item"><b>LinkedIn · Personal</b><span class="t">I've been running multiple review rounds…</span><span class="ok">posted 1:53 PM</span><span class="btn">↗</span></div>
+        <div class="item"><b>X · Personal</b><span class="t">officekit started as a subscription idea…</span><span class="ok">posted 8:02 PM</span><span class="btn">↗</span></div>
+        <div class="item"><b>X · Personal</b><span class="t">PUBLISH_POST timed out</span><span class="bad">failed</span><span class="btn">Retry</span></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="note">
+  <b>What changes</b><br>
+  • Three tabs: <b>To review</b> (drafts not yet scheduled), <b>Scheduled</b> (waiting on Zernio, with Undo), <b>Sent</b> (posted or failed, with ↗ and Retry). Counts on each tab.<br>
+  • A post appears in exactly one tab. After scheduling, the card leaves "To review" and moves to "Scheduled".<br>
+  • Clicking Schedule: spinner on the button, "Sending to Zernio…", the card dims and its buttons lock until Zernio answers. "Schedule all" shows the same spinner on every card it sends.<br>
+  • If Zernio refuses, the reason shows in red on the card and the button comes back.<br>
+  • <span class="strike">"Sent (10)" list under the drafts</span>: replaced by the tabs.
+</div>
+</body>
+</html>

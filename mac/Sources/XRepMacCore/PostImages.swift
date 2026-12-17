@@ -93,13 +93,13 @@ public struct FalClient: Sendable {
     /// The text-free picture for an idea. For a comic, `character` is the owner's approved caricature
     /// (JPEG): the identity every comic is drawn from.
     public func illustrate(_ idea: String, style: PostImageStyle, character: Data? = nil,
-                           reaction: ComicReaction? = nil, format: PostImageFormat = .portrait) async throws -> Data {
+                           reaction: ComicReaction? = nil, outfit: String? = nil, format: PostImageFormat = .portrait) async throws -> Data {
         guard let model = style.falModel else { throw PostImageError.badResponse }
         var body: [String: Any]
         switch style {
         case .comic:
             guard let character else { throw PostImageError.noCharacter }
-            body = ["prompt": Self.comicPrompt(idea, reaction: reaction, format: format), "image_urls": [Self.dataURI(character)],
+            body = ["prompt": Self.comicPrompt(idea, reaction: reaction, outfit: outfit, format: format), "image_urls": [Self.dataURI(character)],
                     "aspect_ratio": format.falAspect, "num_images": 1, "output_format": "png"]
         case .illustrationQuote:
             body = ["prompt": Self.prompt(idea), "image_size": format.falSize, "style": "digital_illustration"]
@@ -169,17 +169,25 @@ public struct FalClient: Sendable {
     }
 
     /// One house style for the character and every comic, so the series looks like one series.
-    static let comicStyle = "Caricature graphic novel style: head slightly larger than life, the person's distinctive features gently exaggerated, clean ink lines, soft cel shading, colours drawn from deep navy, teal, warm orange and cream, the person wears a navy hoodie, single panel. No text, no letters, no speech bubbles, no logos."
+    static let comicStyle = "Caricature graphic novel style: head slightly larger than life, the person's distinctive features gently exaggerated, clean ink lines, soft cel shading, colours drawn from deep navy, teal, warm orange and cream, single panel. No text, no letters, no speech bubbles, no logos."
+
+    /// What the owner wears when speaking as themselves.
+    static let ownOutfit = "a navy hoodie"
 
     /// The options to approve once: the owner as a friendly caricature, from their photos.
     static func caricaturePrompt(photos: Int) -> String {
         let refs = photos == 1 ? "The image is a photo of a person." : "The \(photos) images are photos of the same person."
-        return "\(refs) Draw them as a friendly caricature character: head and shoulders, facing the viewer, warm confident smile. Gently exaggerate their most distinctive features (hairline, beard shape, eyebrows, smile, face shape) so they are instantly recognisable; keep their skin tone and age. \(comicStyle) Plain cream background."
+        return "\(refs) Draw them as a friendly caricature character: head and shoulders, facing the viewer, warm confident smile, wearing \(ownOutfit). Gently exaggerate their most distinctive features (hairline, beard shape, eyebrows, smile, face shape) so they are instantly recognisable; keep their skin tone and age. \(comicStyle) Plain cream background."
     }
 
-    /// Every comic draws the approved character: same identity, new expression and scene.
-    static func comicPrompt(_ scene: String, reaction: ComicReaction? = nil, format: PostImageFormat = .portrait) -> String {
-        let who = "The image is the person's approved caricature character. Draw this exact character, instantly recognisable: the same face, features, hairline, beard, skin tone, navy hoodie and drawing style."
+    /// Every comic draws the approved character: same identity, new expression and scene. With an
+    /// `outfit`, the line speaks as someone else (a clinic doctor, a shop owner), so the character is
+    /// dressed for that role; the face never changes.
+    static func comicPrompt(_ scene: String, reaction: ComicReaction? = nil, outfit: String? = nil, format: PostImageFormat = .portrait) -> String {
+        let role = outfit.map(ImageBrief.cleanOutfit).flatMap { $0.isEmpty ? nil : $0 }
+        let who = role.map {
+            "The image is the person's approved caricature character. Draw this exact person, instantly recognisable: the same face, features, hairline, beard, skin tone and drawing style. In this panel they play a role, so change ONLY their clothes: they wear \($0), not the hoodie."
+        } ?? "The image is the person's approved caricature character. Draw this exact character, instantly recognisable: the same face, features, hairline, beard, skin tone, drawing style, wearing \(ownOutfit)."
         let face = (reaction?.pose).map {
             " CHANGE the expression completely: \($0). Comic-book reaction panel energy: the expression strongly exaggerated, eyebrows, eyes and mouth pushed far past normal, readable at thumbnail size. Do NOT copy the calm expression from the reference image. Always a likeable expert: never angry, hostile or glaring at the viewer."
         } ?? ""
@@ -236,7 +244,47 @@ public struct ImageBrief: Sendable, Equatable {
     public let quote: String
     public let idea: String
     public let reaction: ComicReaction?
-    public init(quote: String, idea: String, reaction: ComicReaction? = nil) { self.quote = quote; self.idea = idea; self.reaction = reaction }
+    /// What the character wears when the line speaks as someone else (a clinic doctor); nil when the
+    /// owner speaks as themselves (the navy hoodie).
+    public let outfit: String?
+    public init(quote: String, idea: String, reaction: ComicReaction? = nil, outfit: String? = nil) {
+        self.quote = quote
+        self.idea = idea
+        self.reaction = reaction
+        let clean = outfit.map(Self.cleanOutfit) ?? ""
+        self.outfit = clean.isEmpty ? nil : clean
+    }
+
+    /// When Claude leaves the outfit empty but the scene names a role ("A lawyer sits at a desk"),
+    /// the role's usual clothes, so the character never plays a lawyer in a hoodie (Dec 17 2026).
+    static let roleOutfits: [(words: [String], outfit: String)] = [
+        (["lawyer", "advocate", "attorney", "legal practice", "law firm"], "black lawyer's coat with a white neck band"),
+        (["doctor", "clinic", "hospital", "physician", "dentist"], "white doctor's coat with a stethoscope"),
+        (["nurse"], "nurse's scrubs"),
+        (["chartered accountant", "accountant", "ca firm"], "formal shirt and blazer with a calculator in hand"),
+        (["teacher", "school", "principal", "tutor"], "formal shirt with a lanyard ID card"),
+        (["shopkeeper", "my shop", "store owner", "kirana"], "shopkeeper's apron over a shirt"),
+        (["chef", "restaurant", "cafe owner"], "white chef's jacket"),
+        (["pharmacist", "pharmacy", "chemist"], "white pharmacist's coat"),
+        (["hr manager", "hr team", "recruiter"], "smart office shirt with an ID badge"),
+    ]
+
+    static func roleOutfit(in text: String) -> String? {
+        let lower = text.lowercased()
+        return roleOutfits.first { role in role.words.contains { lower.range(of: "\\b\($0)", options: .regularExpression) != nil } }?.outfit
+    }
+
+    /// Longest outfit description sent to the image model.
+    static let outfitMaxChars = 80
+
+    /// One short clothing phrase: no quotes or line breaks; "none"/"own"/hoodie answers mean the owner's own.
+    static func cleanOutfit(_ raw: String) -> String {
+        let text = raw.replacingOccurrences(of: "\n", with: " ")
+            .trimmingCharacters(in: CharacterSet(charactersIn: " \"'“”.").union(.whitespaces))
+        let lower = text.lowercased()
+        if ["", "none", "null", "own", "default", "n/a"].contains(lower) || lower.contains("hoodie") { return "" }
+        return String(text.prefix(outfitMaxChars))
+    }
 }
 
 public typealias ImageBriefWriter = @MainActor (_ post: String, _ account: SocialAccountProfile, _ avoid: [String], _ comic: Bool, _ store: AppStateStore) async throws -> ImageBrief
@@ -254,6 +302,7 @@ extension ClaudeService {
             Bad: "Decision criteria first. Agents second. Full stop." / "Trust is the new currency."
             Wrap the 1–3 most important words in *asterisks*.
             reaction: the person's big expression, ONE of: \(ComicReaction.allCases.map { "\($0.rawValue) (\($0.when))" }.joined(separator: ", ")).\(recentReactions.isEmpty ? "" : " Not these, used recently: \(recentReactions.map(\.rawValue).joined(separator: ", ")).")
+            outfit: when the idea OR the quote casts the person as someone other than the author (a lawyer at their desk, "my clinic" = a clinic doctor, "my shop" = a shopkeeper, "my school" = a teacher), what that role wears, in at most 10 words, e.g. "white doctor's coat with a stethoscope" or "black lawyer's coat with a white neck band". Use "" only when the person is the author themselves (a founder or builder).
             """
             : """
             idea: ONE simple visual metaphor that shows the post's point at a glance, described in one sentence for a flat 2D illustration.
@@ -261,7 +310,7 @@ extension ClaudeService {
             """
         let sys = """
         You choose the image for a social post by \(account.label).
-        Return ONLY JSON: {"quote": "...", "idea": "..."\(comic ? ", \"reaction\": \"...\"" : "")}.
+        Return ONLY JSON: {"quote": "...", "idea": "..."\(comic ? ", \"reaction\": \"...\", \"outfit\": \"...\"" : "")}.
         \(comic ? "" : "quote: the post's single strongest line, at most 12 words, taken or tightened from the post. No hashtags, no emoji.")
         \(ideaRule)
         """
@@ -276,7 +325,9 @@ extension ClaudeService {
               let obj = try? JSONSerialization.jsonObject(with: Data(raw[s...e].utf8)) as? [String: Any],
               let quote = (obj["quote"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !quote.isEmpty,
               let idea = (obj["idea"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !idea.isEmpty else { return nil }
-        return ImageBrief(quote: quote, idea: idea, reaction: (obj["reaction"] as? String).flatMap { ComicReaction(rawValue: $0.lowercased()) })
+        let outfit = (obj["outfit"] as? String).map(ImageBrief.cleanOutfit) ?? ""
+        return ImageBrief(quote: quote, idea: idea, reaction: (obj["reaction"] as? String).flatMap { ComicReaction(rawValue: $0.lowercased()) },
+                          outfit: outfit.isEmpty ? ImageBrief.roleOutfit(in: idea + " " + quote) : outfit)
     }
 }
 
@@ -574,7 +625,8 @@ extension AppStateStore {
             // A comic needs a scene with the person in it, so switching to or from Comic asks for a new one.
             let wasComic = draft.imageStyle == .comic
             if !newIdea, (style == .comic) == wasComic, let q = draft.imageQuote, let i = draft.imageIdea {
-                brief = ImageBrief(quote: q, idea: i, reaction: draft.imageReaction.flatMap(ComicReaction.init(rawValue:)))
+                brief = ImageBrief(quote: q, idea: i, reaction: draft.imageReaction.flatMap(ComicReaction.init(rawValue:)),
+                                   outfit: draft.imageOutfit ?? ImageBrief.roleOutfit(in: i + " " + q))
             } else {
                 statusMessage = "Choosing the picture…"
                 brief = try await imageBriefWriter(draft.postText, account, [draft.imageIdea].compactMap { $0 }, style == .comic, self)
@@ -592,7 +644,7 @@ extension AppStateStore {
                 }
                 statusMessage = style == .comic ? "Drawing your comic…" : "Drawing the illustration…"
                 let data = try await FalClient(apiKey: key, transport: zernioTransport)
-                    .illustrate(brief.idea, style: style, character: character, reaction: brief.reaction, format: PostImageFormat.forAccount(account))
+                    .illustrate(brief.idea, style: style, character: character, reaction: brief.reaction, outfit: brief.outfit, format: PostImageFormat.forAccount(account))
                 picture = NSImage(data: data)
                 raw = data
                 recordFalUsage(style.falUsd)
@@ -620,6 +672,7 @@ extension AppStateStore {
             drafts[i].imageQuote = brief.quote
             drafts[i].imageIdea = brief.idea
             drafts[i].imageReaction = style == .comic ? brief.reaction?.rawValue : nil
+            drafts[i].imageOutfit = style == .comic ? brief.outfit : nil
             saveDrafts()
             statusMessage = "Image ready · \(style.label) · \(style.costLabel)"
         } catch {

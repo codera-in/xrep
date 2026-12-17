@@ -1,4 +1,5 @@
 import { getConfig, getStoredStats } from '../shared/storage';
+import { CHECKIN_STATUS_KEY, type CheckInStatus } from '../shared/checkInCard';
 import { publishApprovedXPost } from './orchestrator';
 import type { ContentMessage, DesktopBridgeStatus, DesktopJob, PostResult, ScanResult } from '../shared/types';
 
@@ -113,6 +114,18 @@ async function sendResultToMac(
   }
 }
 
+/** Saves the Mac's check-in status for the popup card. A failure keeps the last copy. */
+export async function saveCheckInStatus(fetchFn: typeof fetch = fetch): Promise<void> {
+  try {
+    const res = await fetchFn(`${DESKTOP_BRIDGE_URL}/checkin`);
+    if (!res.ok) return;
+    const status = (await res.json()) as CheckInStatus;
+    await chrome.storage.local.set({ [CHECKIN_STATUS_KEY]: status });
+  } catch {
+    // An older Mac app has no /checkin; the card then stays as it was.
+  }
+}
+
 export async function pollDesktopBridge(fetchFn: typeof fetch = fetch): Promise<DesktopBridgeStatus> {
   const status = await getDesktopBridgeStatus();
   const controller = new AbortController();
@@ -136,6 +149,7 @@ export async function pollDesktopBridge(fetchFn: typeof fetch = fetch): Promise<
   }
 
   await sendStatsToMac(fetchFn);
+  await saveCheckInStatus(fetchFn);
 
   if (jobs.length === 0) {
     status.currentJob = undefined;

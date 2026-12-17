@@ -8,6 +8,31 @@ public enum DailyDraftError: LocalizedError {
 }
 
 /// Writes one post for an account: (account, format, context, avoid-titles) → title and text.
+extension AppStateStore {
+    /// Fixes drafts whose text is Claude's raw JSON (saved before the forgiving parser): the post
+    /// becomes the postText inside it. Scheduled drafts are left alone. Returns how many were fixed.
+    @discardableResult
+    public func repairJSONDrafts() -> Int {
+        var fixed = 0
+        for i in drafts.indices where drafts[i].zernioPostId == nil {
+            var text = drafts[i].postText.trimmingCharacters(in: .whitespacesAndNewlines)
+            if text.hasPrefix("{"), text.contains("\"postText\""), let parsed = ClaudeService.parsePostJSON(text) {
+                text = parsed.postText
+            }
+            // Markdown shows as literal ** on LinkedIn and X (Dec 17 2026).
+            let plain = ClaudeService.plainPostText(text)
+            guard plain != drafts[i].postText.trimmingCharacters(in: .whitespacesAndNewlines) else { continue }
+            drafts[i].postText = plain
+            fixed += 1
+        }
+        if fixed > 0 {
+            saveDrafts()
+            log(level: .info, source: "drafts", message: "Repaired \(fixed) draft(s): raw JSON or markdown symbols.")
+        }
+        return fixed
+    }
+}
+
 public typealias DraftWriter = @MainActor (SocialAccountProfile, PostFormat, String, [String], AppStateStore) async throws -> (title: String, postText: String)
 
 /// Daily drafts: every morning XRep drafts each account's posts for the day from that account's

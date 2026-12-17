@@ -256,8 +256,10 @@ async function pageIsHidden(tabId: number): Promise<boolean> {
 /**
  * X leaves out the reply box, and Chrome slows the page's timers, while a page is hidden.
  * XRep's own window is hidden when it is minimized or fully covered by other windows.
- * Un-minimize it first; if it is still hidden, bring it to the front for this one step,
- * and the returned function gives focus back to the window the owner was in.
+ * A minimized window is restored behind the owner's (no focus). XRep never brings its window
+ * to the front: that switched the owner's active window mid-work, several times a run (Dec 17 2026).
+ * A covered window stays as it is; Chrome started with --disable-backgrounding-occluded-windows
+ * keeps drawing it, and without that flag the step fails and is logged with "page hidden".
  */
 export async function showXRepWindowIfHidden(tabId: number, windowId: number): Promise<() => Promise<void>> {
   const nothing = async () => {};
@@ -267,17 +269,8 @@ export async function showXRepWindowIfHidden(tabId: number, windowId: number): P
   if (win?.state === 'minimized') {
     await chrome.windows.update(windowId, { state: 'normal', focused: false }).catch(() => {});
     await sleep(WINDOW_SETTLE_MS);
-    if (!(await pageIsHidden(tabId))) return nothing;
   }
-
-  const previous = await chrome.windows.getLastFocused().catch(() => undefined);
-  await chrome.windows.update(windowId, { focused: true }).catch(() => {});
-  await sleep(WINDOW_SETTLE_MS);
-  return async () => {
-    if (previous?.id !== undefined && previous.id !== windowId) {
-      await chrome.windows.update(previous.id, { focused: true }).catch(() => {});
-    }
-  };
+  return nothing;
 }
 
 /** How long Chrome takes to draw a window it just showed. */
@@ -309,6 +302,38 @@ async function sendToTab<T>(tabId: number, message: ContentMessage, timeoutMs = 
       await chrome.tabs.update(previous.id, { active: true }).catch(() => {});
     }
   }
+}
+
+/**
+ * Replies under the post; when X has not drawn the reply box there (a covered or background window),
+ * replies once from X's compose page, set up as a reply to this post and prefilled. Auto-replies and
+ * Handshake both use it; Handshake lacked the second try and failed every run while covered (Dec 17 2026).
+ */
+async function postReplyWithFallback(
+  tabId: number,
+  stats: DailyStats,
+  config: ExtensionConfig,
+  chosen: Pick<TweetCandidate, 'tweetId' | 'authorHandle'>,
+  replyText: string,
+  dryRun: boolean,
+): Promise<PostResult> {
+  const postRes = await sendToTab<PostResult>(tabId, {
+    type: 'POST_REPLY',
+    tweetId: chosen.tweetId,
+    replyText,
+    typingSpeed: config.typingSpeed,
+    dryRun,
+  });
+  if (postRes.ok || !postRes.message.startsWith('Reply composer did not open')) return postRes;
+
+  await setRunStep(stats, 94, `Replying to @${chosen.authorHandle} from X's compose page...`);
+  const intentUrl = `https://x.com/intent/post?in_reply_to=${encodeURIComponent(chosen.tweetId)}&text=${encodeURIComponent(replyText)}`;
+  await chrome.tabs.update(tabId, { url: intentUrl });
+  await sleep(800);
+  await waitForTabComplete(tabId);
+  await sleep(2000);
+  const second = await sendToTab<PostResult>(tabId, { type: 'POST_REPLY_COMPOSE_PAGE', replyText, dryRun });
+  return second.ok ? second : { ...second, message: `${second.message} First try: ${postRes.message}` };
 }
 
 export async function scheduleNextRun(config?: ExtensionConfig, stats?: DailyStats): Promise<void> {
@@ -594,13 +619,7 @@ export async function runHandshakeCycle(trigger: 'alarm' | 'manual'): Promise<{ 
     await sleep(2000);
 
     await setRunStep(stats, 92, `Handshake: replying to @${chosen.authorHandle}...`);
-    const postRes = await sendToTab<PostResult>(tabId, {
-      type: 'POST_REPLY',
-      tweetId: chosen.tweetId,
-      replyText,
-      typingSpeed: config.typingSpeed,
-      dryRun: isDryRun,
-    });
+    const postRes = await postReplyWithFallback(tabId, stats, config, chosen, replyText, isDryRun);
 
     if (!postRes.ok) {
       if (postRes.reason === 'challenge' || postRes.reason === 'rate_limited' || postRes.reason === 'logged_out') {
@@ -1448,15 +1467,26 @@ export async function runMentionsCycle(trigger: 'alarm' | 'manual' = 'manual'): 
 
     const isDryRun = config.mode === 'dry_run';
     await setRunStep(stats, 90, isDryRun ? `Simulating reply to @${chosen.authorHandle}...` : `Replying back to @${chosen.authorHandle}...`);
-    const postRes = await sendToTab<PostResult>(tabId, {
-      type: 'POST_REPLY',
-      tweetId: chosen.tweetId,
-      replyText,
-      typingSpeed: config.typingSpeed,
-      dryRun: isDryRun,
-    });
+    const postRes = await postReplyWithFallback(tabId, stats, config, chosen, replyText, isDryRun);
 
     if (!postRes.ok) {
+      // Recorded and reported like the other tracks; before, a failed mention reply left no trace.
+      await appendLog({
+        id: crypto.randomUUID(),
+        timestamp: Date.now(),
+        tweetId: chosen.tweetId,
+        tweetUrl: chosen.url,
+        authorHandle: chosen.authorHandle,
+        tweetSnippet: chosen.text.slice(0, 120),
+        replyText,
+        niche: 'Mention Reply',
+        outcome: 'failed',
+        error: postRes.message,
+      });
+      stats.status = 'error';
+      stats.statusMessage = `Reply to @${chosen.authorHandle} failed: ${postRes.message}`;
+      await saveStats(stats);
+      await recordTrigger(stats, 'mentions', trigger, 'failed', 1, 0, 0, postRes.message);
       return { ok: false, message: postRes.message };
     }
 
@@ -1793,6 +1823,8 @@ export async function runCycle(trigger: 'alarm' | 'manual'): Promise<void> {
         stats.status = 'idle';
         stats.statusMessage = `Daily target (${stats.todayTarget}) reached.`;
         await scheduleNextRun(config, stats);
+        // Reported, so a track that stops for the day is visible in the Mac log (Dec 17 2026: 3 silent hours).
+        await recordTrigger(stats, 'auto_reply', trigger, 'skipped', 0, 0, 0, `Daily target reached (${stats.repliesSent}/${stats.todayTarget}).`);
         return;
       }
     }
@@ -1801,6 +1833,7 @@ export async function runCycle(trigger: 'alarm' | 'manual'): Promise<void> {
       stats.status = 'error';
       stats.statusMessage = 'Missing Anthropic API key. Add it in Settings.';
       await saveStats(stats);
+      await recordTrigger(stats, 'auto_reply', trigger, 'failed', 0, 0, 0, stats.statusMessage);
       return;
     }
 
@@ -1860,6 +1893,7 @@ export async function runCycle(trigger: 'alarm' | 'manual'): Promise<void> {
         stats.statusMessage = scanRes.message;
         await saveStats(stats);
         await scheduleNextRun(config, stats);
+        await recordTrigger(stats, 'auto_reply', trigger, 'failed', 0, 0, 0, `Scan failed: ${scanRes.message}`);
         return;
       }
 
@@ -1993,27 +2027,7 @@ export async function runCycle(trigger: 'alarm' | 'manual'): Promise<void> {
       92,
       isDryRun ? `Simulating reply to @${chosen.authorHandle}...` : `Typing & sending reply to @${chosen.authorHandle}...`,
     );
-    let postRes = await sendToTab<PostResult>(tabId, {
-      type: 'POST_REPLY',
-      tweetId: chosen.tweetId,
-      replyText,
-      typingSpeed: config.typingSpeed,
-      dryRun: isDryRun,
-    });
-
-    // X does not always draw the reply box under the post in a background tab. Its compose page,
-    // set up as a reply to this post and prefilled, is only a composer, so try that once.
-    if (!postRes.ok && postRes.message.startsWith('Reply composer did not open')) {
-      const firstTry = postRes.message;
-      await setRunStep(stats, 94, `Replying to @${chosen.authorHandle} from X's compose page...`);
-      const intentUrl = `https://x.com/intent/post?in_reply_to=${encodeURIComponent(chosen.tweetId)}&text=${encodeURIComponent(replyText)}`;
-      await chrome.tabs.update(tabId, { url: intentUrl });
-      await sleep(800);
-      await waitForTabComplete(tabId);
-      await sleep(2000);
-      postRes = await sendToTab<PostResult>(tabId, { type: 'POST_REPLY_COMPOSE_PAGE', replyText, dryRun: isDryRun });
-      if (!postRes.ok) postRes = { ...postRes, message: `${postRes.message} First try: ${firstTry}` };
-    }
+    const postRes = await postReplyWithFallback(tabId, stats, config, chosen, replyText, isDryRun);
 
     if (!postRes.ok) {
       if (postRes.reason === 'challenge') {
@@ -2113,15 +2127,11 @@ export async function approveQueuedReply(id: string, editedText?: string): Promi
     await waitForTabComplete(tabId);
     await sleep(2500);
 
-    const postRes = await sendToTab<PostResult>(tabId, {
-      type: 'POST_REPLY',
-      tweetId: item.tweetId,
-      replyText: textToSend,
-      typingSpeed: config.typingSpeed,
-      dryRun: false,
-    });
+    const postRes = await postReplyWithFallback(tabId, stats, config, item, textToSend, false);
 
     if (!postRes.ok) {
+      // Put it back (with any edit) so the owner can try again; it used to be lost here.
+      await addToQueue({ ...item, replyText: textToSend });
       return { ok: false, message: postRes.message };
     }
 
@@ -2140,6 +2150,7 @@ export async function approveQueuedReply(id: string, editedText?: string): Promi
     });
     return { ok: true, message: `Reply sent to @${item.authorHandle}.` };
   } catch (err) {
+    await addToQueue({ ...item, replyText: textToSend });  // a thrown error (tab closed, timeout) keeps it too
     return { ok: false, message: err instanceof Error ? err.message : String(err) };
   }
 }

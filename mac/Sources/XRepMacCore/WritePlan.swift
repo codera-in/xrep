@@ -68,6 +68,9 @@ public struct WritePlan: Codable, Sendable, Equatable {
     /// Nil = each angle picks its own style (Mixed).
     public var style: PostFormat?
     public var rows: [PlanRow] = []
+    /// What the last finished plan scheduled ("Fri, Dec 18 · 9:30 AM · LinkedIn · Personal"), shown
+    /// on the fresh Write screen until the next plan starts.
+    public var justScheduled: [String]?
 
     public init() {}
 }
@@ -114,6 +117,7 @@ extension AppStateStore {
     public func suggestAngles() async {
         let targets = accounts.filter { plan.accountIds.contains($0.id) }
         guard !targets.isEmpty else { statusMessage = "Tick at least one account."; return }
+        plan.justScheduled = nil  // the next plan has started
         var rows: [PlanRow] = []
         for acc in targets {
             let dates = planDates(for: acc.id)
@@ -198,6 +202,27 @@ extension AppStateStore {
         }
         savePlan()
         statusMessage = "Scheduled \(done) on Zernio"
+        finishPlanIfAllScheduled()
+    }
+
+    /// The rows still on the Write board: a scheduled post lives in Review & Send → Scheduled.
+    public var openPlanRows: [PlanRow] { plan.rows.filter { rowStatus($0) != .scheduled } }
+
+    /// Once every post in the plan is scheduled, Write starts over at step 1: the topic is cleared,
+    /// who posts / how many / source / style are kept, and a note says what was scheduled.
+    /// Returns true when it reset the plan.
+    @discardableResult
+    public func finishPlanIfAllScheduled() -> Bool {
+        guard !plan.rows.isEmpty, plan.rows.allSatisfy({ rowStatus($0) == .scheduled }) else { return false }
+        plan.justScheduled = plan.rows.map { row in
+            let when = rowDate(row).map { $0.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day().hour().minute()) } ?? "as soon as possible"
+            let who = accounts.first { $0.id == row.accountId }?.label ?? "account"
+            return "\(when) · \(who)"
+        }
+        plan.rows = []
+        plan.topic = ""
+        savePlan()
+        return true
     }
 
     /// The row's real time: its draft's slot once written, else the row's own.
@@ -255,6 +280,7 @@ extension AppStateStore {
 
     public func clearPlan() {
         plan.rows = []
+        plan.justScheduled = nil
         savePlan()
     }
 

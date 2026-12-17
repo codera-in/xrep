@@ -118,4 +118,44 @@ struct SettingsBridgeTests {
         let web = await fx.bridge.routeRequest(raw: request("GET", "/logs", origin: "https://example.com"))
         #expect(statusLine(web) == "HTTP/1.1 403 Forbidden")
     }
+
+    @Test("GET /checkin gives the popup the Zernio check-in's real last and next times")
+    func checkInStatus() async throws {
+        let fx = makeFixture()
+        #expect(fx.store.saveExtensionSettings(Data(#"{"dailyPost":{"enabled":true,"via":"zernio","windowStart":"19:30","windowEnd":"21:30"}}"#.utf8)))
+        let today = AppStateStore.dayKey(Date(), .current)
+
+        // Not decided yet today: the window is still to come.
+        var s = bodyObject(await fx.bridge.routeRequest(raw: request("GET", "/checkin")))
+        #expect(s["via"] as? String == "zernio")
+        #expect(s["next"] as? String == "today")
+        #expect(s["windowStart"] as? String == "19:30")
+        #expect(s["lastAt"] == nil)
+
+        // Scheduled on Zernio: its time.
+        let at = Date().addingTimeInterval(3600)
+        var job = ExtensionJob(accountId: "x", accountLabel: "Daily check-in", platform: .x, action: .publishPost,
+                               text: "hi", dryRun: false, status: .scheduled)
+        job.scheduledFor = at
+        fx.store.jobs = [job]
+        fx.store.config.checkInDay = today
+        fx.store.config.checkInDays = [today]
+        s = bodyObject(await fx.bridge.routeRequest(raw: request("GET", "/checkin")))
+        #expect(s["next"] as? String == "scheduled")
+        #expect(s["nextAt"] as? Int == Int((at.timeIntervalSince1970 * 1000).rounded()))
+
+        // Posted: last time and link; next is tomorrow.
+        fx.store.jobs[0].status = .completed
+        fx.store.jobs[0].postUrl = "https://x.com/imsedhu/status/1"
+        fx.store.jobs[0].updatedAt = Date()
+        s = bodyObject(await fx.bridge.routeRequest(raw: request("GET", "/checkin")))
+        #expect(s["next"] as? String == "tomorrow")
+        #expect(s["lastUrl"] as? String == "https://x.com/imsedhu/status/1")
+        #expect(s["lastAt"] as? Int != nil)
+
+        // Skipped today for the 4–5 days a week cadence.
+        fx.store.config.checkInDays = []
+        s = bodyObject(await fx.bridge.routeRequest(raw: request("GET", "/checkin")))
+        #expect(s["next"] as? String == "rest")
+    }
 }

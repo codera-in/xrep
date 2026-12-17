@@ -46,6 +46,20 @@ public final class AppStateStore: ObservableObject {
     @Published public var bridgeRunning: Bool = false
     @Published public var extensionConnected: Bool = false
     @Published public var lastExtensionPollAt: Date?
+    /// Drafts being sent to Zernio right now (the Schedule button shows a spinner).
+    @Published public var scheduling: Set<String> = []
+    /// The open tab in Review & Send (Write's "Open in Scheduled" switches it).
+    @Published public var reviewTab: ReviewTab = .toReview
+    /// Why Zernio refused a draft, shown on its card until it is scheduled.
+    @Published public var scheduleErrors: [String: String] = [:]
+    /// Drafts whose Zernio request is on the wire; a second Schedule click waits for the first.
+    var zernioInFlight: Set<String> = []
+    /// When the app started: the watchdog's "last heard" before the first poll.
+    public let startedAt = Date()
+    /// Holds the display awake during active hours (a fake in tests).
+    public var displayKeeper: DisplayKeeping = DisplayAssertion()
+    /// Set while the watchdog has reported the extension silent, so it warns once per silence.
+    public var extensionSilentSince: Date?
 
     let baseDir: URL
     public let secrets: SecretStore
@@ -158,6 +172,7 @@ public final class AppStateStore: ObservableObject {
                 await self.checkZernioPosts()
                 self.refreshRepoCatalogIfStale()
                 self.runDailyDraftsIfDue()
+                self.checkAutomationAwake()
             }
         }
     }

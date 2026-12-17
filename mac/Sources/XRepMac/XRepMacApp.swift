@@ -6,6 +6,8 @@ extension Notification.Name {
     static let xrepOpenSettings = Notification.Name("xrep.openSettings")
     /// Posted by the ideas workflow after a draft is added, to show Review & Send.
     static let xrepOpenReview = Notification.Name("xrep.openReview")
+    /// Opens Review & Send on its Scheduled tab.
+    static let xrepOpenScheduled = Notification.Name("xrep.openScheduled")
 }
 
 @main
@@ -17,6 +19,7 @@ struct XRepMacApp: App {
     init() {
         let s = AppStateStore()
         s.unifySettings()
+        s.repairJSONDrafts()
         s.notifyWarning = { title, body in WarningNotifier.post(title: title, body: body) }
         s.notifyInfo = { title, body in WarningNotifier.post(title: title, body: body) }
         WarningNotifier.requestPermission()
@@ -81,7 +84,7 @@ struct MainContentView: View {
                 // Four screens: write, review and send, settings, logs. Other screens are kept in code for later.
                 Label("Dashboard", systemImage: "square.grid.2x2").tag("dashboard")
                 Label("Write", systemImage: "square.and.pencil").tag("studio")
-                Label("Review & Send (\(store.drafts.count))", systemImage: "tray.and.arrow.up").tag("queue")
+                Label("Review & Send (\(store.draftsToReview.count))", systemImage: "tray.and.arrow.up").tag("queue")
                 Label("Settings", systemImage: "gearshape").tag("settings")
                 Label("Logs (\(store.debugLogs.count))", systemImage: "ladybug").tag("debug")
             }
@@ -90,6 +93,10 @@ struct MainContentView: View {
                 selectedTab = "settings"
             }
             .onReceive(NotificationCenter.default.publisher(for: .xrepOpenReview)) { _ in
+                selectedTab = "queue"
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .xrepOpenScheduled)) { _ in
+                store.reviewTab = .scheduled
                 selectedTab = "queue"
             }
             .navigationSplitViewColumnWidth(min: 205, ideal: 225)

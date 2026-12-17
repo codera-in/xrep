@@ -48,10 +48,27 @@ struct PlanBoardTests {
         #expect(first.postText.contains("This post's angle:"))
         #expect(first.sourceSummary == "Plan")
 
+        // Schedule one from Review & Send: it leaves the board, the other six stay.
+        let one = try #require(store.plan.rows[0].draftId)
+        await store.approve(one)
+        #expect(store.openPlanRows.count == 6)
+        #expect(!store.finishPlanIfAllScheduled())
+
         await store.schedulePlan()
-        #expect(store.planStage() == .done)
-        #expect(store.plan.rows.allSatisfy { store.rowStatus($0) == .scheduled })
         #expect(fake.requests.filter { $0.httpMethod == "POST" }.count == 7)
+        // All scheduled: Write starts over, keeping who posts and how many; a note says what went out.
+        #expect(store.planStage() == .plan)
+        #expect(store.plan.rows.isEmpty)
+        #expect(store.plan.topic.isEmpty)
+        #expect(store.plan.accountIds == [page.id])
+        #expect(store.plan.days == 7)
+        #expect(store.plan.justScheduled?.count == 7)
+        #expect(store.plan.justScheduled?.first?.hasSuffix("· LinkedIn EasyDP") == true)
+
+        // Starting the next plan clears the note.
+        store.plan.topic = "next"
+        await store.suggestAngles()
+        #expect(store.plan.justScheduled == nil)
     }
 
     @Test("A single post gets a real time; a scheduled card moves on Zernio, unschedules, and keeps its text")
@@ -74,24 +91,31 @@ struct PlanBoardTests {
         await store.writePlanDrafts()
         #expect(store.rowDate(store.plan.rows[0]) == earlier)
 
+        let draftId = try #require(store.plan.rows[0].draftId)
         await store.schedulePlan()
-        #expect(store.rowStatus(store.plan.rows[0]) == .scheduled)
-        #expect(store.plan.rows[0].scheduledText?.contains("This post's angle:") == true)
+        // The single post is scheduled, so Write is ready for the next one; the post is in Scheduled.
+        #expect(store.plan.rows.isEmpty)
+        let scheduled = try #require(store.scheduledRows.first)
+        #expect(scheduled.draftId == draftId)
+        #expect(scheduled.text.contains("This post's angle:"))
 
+        // Moved from Scheduled: Zernio first, then the draft.
         let later = earlier.addingTimeInterval(86_400)
-        await store.setRowTime(row.id, later)
+        #expect(await store.moveScheduled(draftId, to: later))
         let put = try #require(fake.requests.first { $0.httpMethod == "PUT" })
         let body = try #require(JSONSerialization.jsonObject(with: put.httpBody ?? Data()) as? [String: Any])
         #expect(body["scheduledFor"] as? String == ZernioClient.wallClock(later, in: .current))
-        #expect(store.rowDate(store.plan.rows[0]) == later)
+        #expect(store.drafts.first { $0.id == draftId }?.scheduledFor == later)
 
         fake.reply("PUT /api/v1/posts/pp", 400, #"{"error":"already published"}"#)
-        await store.setRowTime(row.id, later.addingTimeInterval(3600))
-        #expect(store.rowDate(store.plan.rows[0]) == later)
+        #expect(!(await store.moveScheduled(draftId, to: later.addingTimeInterval(3600))))
+        #expect(store.drafts.first { $0.id == draftId }?.scheduledFor == later)
 
-        await store.unscheduleRow(row.id)
-        #expect(store.rowStatus(store.plan.rows[0]) == .draft)
+        // Undo in Scheduled: back to To review, not back on the Write board.
+        await store.undoApprove(draftId)
         #expect(fake.routes.contains("DELETE /api/v1/posts/pp"))
+        #expect(store.draftsToReview.contains { $0.id == draftId })
+        #expect(store.plan.rows.isEmpty)
     }
 
     @Test("Rewrite replaces one card's draft and keeps its time and the other cards")

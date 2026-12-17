@@ -21,6 +21,38 @@ extension AppStateStore {
 
     static let checkInLabel = "Daily check-in"
 
+    /// What the extension popup's Daily Check-In card shows when the Mac posts it through Zernio
+    /// (GET /checkin). `next` is "scheduled" (with nextAt), "today" (window still to come), "tomorrow"
+    /// (today's is out) or "rest" (skipped today to keep 4–5 days a week, or the window passed).
+    public func checkInStatus(now: Date = Date(), calendar: Calendar = .current) -> [String: Any] {
+        let doc = ExtensionSettingsDocument(data: extensionSettingsData())
+        var out: [String: Any] = [
+            "ok": true,
+            "via": doc.string("dailyPost.via"),
+            "enabled": doc.bool("dailyPost.enabled"),
+            "windowStart": doc.string("dailyPost.windowStart", default: "19:30"),
+            "windowEnd": doc.string("dailyPost.windowEnd", default: "21:30"),
+        ]
+        let posted = jobs.filter { $0.accountLabel == Self.checkInLabel && $0.status == .completed }
+            .max { ($0.updatedAt ?? $0.createdAt) < ($1.updatedAt ?? $1.createdAt) }
+        if let posted {
+            out["lastAt"] = Int(((posted.updatedAt ?? posted.createdAt).timeIntervalSince1970 * 1000).rounded())
+            if let url = posted.postUrl { out["lastUrl"] = url }
+        }
+        let today = Self.dayKey(now, calendar)
+        if let next = nextCheckIn, let at = next.scheduledFor {
+            out["next"] = "scheduled"
+            out["nextAt"] = Int((at.timeIntervalSince1970 * 1000).rounded())
+        } else if config.checkInDay != today {
+            out["next"] = "today"
+        } else if (config.checkInDays ?? []).contains(today) {
+            out["next"] = "tomorrow"
+        } else {
+            out["next"] = "rest"
+        }
+        return out
+    }
+
     /// With an X Zernio key and no choice made yet, the check-in moves to Zernio once.
     public func defaultCheckInToZernio() {
         var doc = ExtensionSettingsDocument(data: extensionSettingsData())

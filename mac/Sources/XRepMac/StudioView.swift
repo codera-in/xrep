@@ -26,6 +26,10 @@ struct StudioView: View {
             }
             .padding([.horizontal, .top], 16)
             .padding(.bottom, 10)
+            if store.plan.rows.isEmpty, let done = store.plan.justScheduled, !done.isEmpty {
+                justScheduledLine(done)
+                    .padding(.horizontal, 16).padding(.bottom, 10)
+            }
             Divider()
             ScrollView {
             VStack(alignment: .leading, spacing: 12) {
@@ -37,7 +41,7 @@ struct StudioView: View {
                 } else {
                     // One card per row, the full width of the window.
                     LazyVStack(alignment: .leading, spacing: 14) {
-                        ForEach(store.plan.rows) { row in
+                        ForEach(store.openPlanRows) { row in
                             PlanCard(store: store, row: row, showAccount: true, busy: $busy)
                         }
                     }
@@ -54,6 +58,8 @@ struct StudioView: View {
             }
         }
         .onAppear {
+            // A plan draft scheduled from Review & Send also finishes the plan.
+            store.finishPlanIfAllScheduled()
             if store.plan.accountIds.isEmpty, let first = store.accounts.first(where: { $0.platform == .x }) ?? store.accounts.first {
                 store.plan.accountIds = [first.id]
             }
@@ -136,8 +142,26 @@ struct StudioView: View {
 
     private var summaryLine: some View {
         let scheduled = store.plan.rows.filter { store.rowStatus($0) == .scheduled }.count
-        return Text("\(accountNames) · \(store.plan.rows.count) post\(store.plan.rows.count == 1 ? "" : "s") · \(store.plan.source.label) · \(scheduled) scheduled")
+        let left = store.plan.rows.count - scheduled
+        let tail = scheduled == 0 ? "" : " · \(scheduled) scheduled (in Scheduled) · \(left) left here"
+        return Text("\(accountNames) · \(store.plan.rows.count) post\(store.plan.rows.count == 1 ? "" : "s") · \(store.plan.source.label)\(tail)")
             .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+    }
+
+    /// After a finished plan: what was scheduled, and the way to it.
+    private func justScheduledLine(_ items: [String]) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+            Text(items.count == 1 ? "Scheduled: \(items[0])" : "Scheduled \(items.count) posts, first \(items[0])")
+                .font(.callout)
+                .lineLimit(1)
+            Spacer()
+            Button("Open in Scheduled →") { NotificationCenter.default.post(name: .xrepOpenScheduled, object: nil) }
+                .buttonStyle(.link)
+        }
+        .padding(.horizontal, 12).padding(.vertical, 8)
+        .background(Color.green.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
+        .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.green.opacity(0.4)))
     }
 
     /// The fixed bar at the bottom: Clear plan on the left, the next step on the right.

@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Write after scheduling mock</title>
+<style>
+  :root { --bg:#1e1e1e; --panel:#262626; --card:#2b2b2b; --line:#3a3a3a; --text:#e8e8e8; --muted:#9a9a9a; --accent:#0a84ff; --green:#30d158; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:#141414; color:var(--text); font:13px -apple-system,BlinkMacSystemFont,"SF Pro Text",sans-serif; padding:24px 16px; }
+  h1 { font-size:18px; margin:0 0 4px; } .sub { color:var(--muted); margin:0 0 20px; }
+  .grid { display:grid; grid-template-columns:1fr 1fr; gap:20px; }
+  @media (max-width:900px) { .grid { grid-template-columns:1fr; } }
+  .label { font-size:12px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:var(--muted); margin-bottom:8px; }
+  .win { background:var(--bg); border:1px solid var(--line); border-radius:10px; overflow:hidden; }
+  .top { background:var(--panel); margin:12px; border-radius:8px; padding:10px; }
+  .steps span { display:inline-block; border:1px solid var(--green); color:var(--green); border-radius:10px; padding:0 7px; font-size:11px; margin-right:4px; }
+  .steps span.now { border-color:var(--accent); color:var(--accent); }
+  .steps span.off { border-color:#555; color:var(--muted); }
+  .cap { color:var(--muted); font-size:11px; margin-top:6px; }
+  .body { padding:0 12px 12px; min-height:220px; }
+  .card { background:var(--card); border-radius:8px; padding:10px; }
+  .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  .chip { border:1px solid #555; border-radius:10px; padding:0 8px; font-size:11px; color:#ccc; }
+  .chip.on { background:var(--accent); border-color:var(--accent); color:#fff; }
+  .ok { color:var(--green); font-weight:700; font-size:11px; margin-left:auto; }
+  .img { height:120px; background:linear-gradient(135deg,#9fd3c7,#e9e1c9); border-radius:6px; margin:8px 0; }
+  .txt { color:#ccc; font-size:12px; }
+  .bar { border-top:1px solid var(--line); padding:8px 12px; display:flex; justify-content:space-between; align-items:center; background:#232323; }
+  .btn { background:#3a3a3a; border-radius:6px; padding:3px 10px; font-size:12px; display:inline-block; }
+  .btn.pri { background:var(--accent); color:#fff; }
+  .done { background:rgba(48,209,88,.12); border:1px solid rgba(48,209,88,.4); border-radius:8px; padding:8px 10px; margin:0 12px 10px; display:flex; align-items:center; gap:8px; font-size:12px; }
+  .done a { color:var(--accent); margin-left:auto; text-decoration:none; }
+  .field { background:#1a1a1a; border:1px solid var(--line); border-radius:6px; padding:7px 8px; color:#777; margin-bottom:8px; }
+  .note { background:#202020; border-left:3px solid var(--green); padding:10px 12px; margin-top:20px; line-height:1.55; color:#ccc; }
+  .small { color:var(--muted); font-size:11px; }
+</style>
+</head>
+<body>
+<h1>Write: after a post is scheduled, start the next one</h1>
+<p class="sub">Mock for approval. Left is today, right is the proposal.</p>
+
+<div class="grid">
+  <div>
+    <div class="label">Before</div>
+    <div class="win">
+      <div class="top"><div class="steps"><span>1 Plan ✓</span><span>2 Angles ✓</span><span>3 Drafts ✓</span><span>4 Schedule ✓</span></div>
+        <div class="cap">LinkedIn · Personal · 1 post · Researcher · 1 scheduled</div></div>
+      <div class="body">
+        <div class="card">
+          <div class="row"><span class="chip">Fri, Dec 18 · 9:30 AM</span><span class="chip">LinkedIn · Personal</span><span class="ok">Scheduled ✓</span></div>
+          <div class="img"></div>
+          <div class="txt">When you're running solo and leaning on multiple agents to gather data…</div>
+        </div>
+      </div>
+      <div class="bar"><span class="btn">Clear plan</span><span class="ok">All scheduled ✓</span></div>
+    </div>
+    <p class="small">The scheduled post stays on the board. To write another, you have to find and click Clear plan.</p>
+  </div>
+
+  <div>
+    <div class="label">After: once the plan is all scheduled</div>
+    <div class="win">
+      <div class="top"><div class="steps"><span class="now">1 Plan</span><span class="off">2 Angles</span><span class="off">3 Drafts</span><span class="off">4 Schedule</span></div>
+        <div style="margin-top:8px">
+          <div class="field">What is it about? e.g. DPDP is coming in. Will people take privacy seriously?</div>
+          <div class="row"><span class="small">Who posts</span><span class="chip on">LinkedIn · Personal</span><span class="chip">LinkedIn EasyDP</span><span class="chip">X · Personal</span></div>
+          <div class="row" style="margin-top:6px"><span class="small">How many</span><span class="chip on">1 post</span><span class="chip">7 days</span><span class="chip">10 days</span>
+            <span class="btn pri" style="margin-left:auto">Suggest 1 angle →</span></div>
+        </div></div>
+      <div class="done">✓ Scheduled: <b>Fri, Dec 18 · 9:30 AM</b> · LinkedIn · Personal <a href="#">Open in Scheduled →</a></div>
+      <div class="body" style="min-height:90px"><p class="small" style="text-align:center;margin-top:30px">Ready for the next post. Who posts, how many, source and style are kept from last time.</p></div>
+    </div>
+
+    <div class="label" style="margin-top:16px">After: a 7-day plan, part scheduled</div>
+    <div class="win">
+      <div class="top"><div class="steps"><span>1 Plan ✓</span><span>2 Angles ✓</span><span>3 Drafts ✓</span><span class="now">4 Schedule</span></div>
+        <div class="cap">LinkedIn · Personal · 7 posts · 3 scheduled (in Scheduled) · 4 left here</div></div>
+      <div class="body" style="min-height:80px">
+        <div class="card"><div class="row"><span class="chip">Mon, Dec 21 · 9:30 AM</span><span class="chip">LinkedIn · Personal</span><span class="small" style="margin-left:auto">Draft</span></div>
+          <div class="txt" style="margin-top:6px">… only the 4 posts not yet scheduled are shown …</div></div>
+      </div>
+      <div class="bar"><span class="btn">Clear plan</span><span class="btn pri">Schedule all 4 on Zernio →</span></div>
+    </div>
+  </div>
+</div>
+
+<div class="note">
+  <b>What changes</b><br>
+  • A scheduled post leaves the Write board at once. It lives in Review &amp; Send → <b>Scheduled</b>, where you can edit, move or undo it.<br>
+  • When every post in the plan is scheduled, Write goes back to step 1 with an empty topic, ready for the next post. Who posts, how many, source and style are kept.<br>
+  • A green line confirms what was scheduled, with <b>Open in Scheduled →</b>. It goes away when you start the next plan.<br>
+  • In a longer plan, only the posts still to schedule stay on the board; the summary line counts the scheduled ones.<br>
+  • Undo in Scheduled puts the post back in Review &amp; Send → To review, not on the Write board.
+</div>
+</body>
+</html>

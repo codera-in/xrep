@@ -345,6 +345,8 @@ public struct QueuedPostDraft: Codable, Sendable, Identifiable {
     public var imageRawFile: String?
     /// The comic's reaction (ComicReaction raw value), so the next comic picks a different one.
     public var imageReaction: String?
+    /// The comic's outfit when the line speaks as someone else (kept so a remake dresses them the same).
+    public var imageOutfit: String?
 
     public init(
         id: String = UUID().uuidString,

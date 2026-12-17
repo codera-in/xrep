@@ -115,6 +115,8 @@ extension AppStateStore {
     @discardableResult
     public func scheduleAll(now: Date = Date()) async -> Int {
         let ready = drafts.filter { $0.approved != true && $0.scheduledFor != nil && postsViaZernio($0) }.map(\.id)
+        scheduling.formUnion(ready)  // every card it will send shows the spinner from the start
+        defer { scheduling.subtract(ready) }
         var done = 0
         for id in ready {
             await approve(id, now: now)
@@ -134,7 +136,16 @@ extension AppStateStore {
         }
         if let refusal = cooldownRefusal(now: now) {
             statusMessage = refusal
+            scheduleErrors[draftId] = refusal
             return
+        }
+        guard !zernioInFlight.contains(draftId) else { return }  // a double click sends once
+        zernioInFlight.insert(draftId)
+        scheduling.insert(draftId)
+        scheduleErrors[draftId] = nil
+        defer {
+            zernioInFlight.remove(draftId)
+            scheduling.remove(draftId)
         }
         let draft = drafts[idx]
         let at = max(draft.scheduledFor ?? now, now)
@@ -174,6 +185,7 @@ extension AppStateStore {
         } catch {
             log(level: .error, source: draft.accountLabel, message: "Zernio approve failed: \(error.localizedDescription)")
             statusMessage = error.localizedDescription
+            scheduleErrors[draftId] = "Zernio: \(error.localizedDescription)"
         }
     }
 

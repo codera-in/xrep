@@ -135,6 +135,11 @@ public final class LocalBridgeServer: @unchecked Sendable {
             return Self.jsonResponse(object: ["ok": true, "lines": lines])
         }
 
+        // The check-in's real times, for the extension popup when the Mac posts it through Zernio.
+        if method == "GET" && path == "/checkin" {
+            return await MainActor.run { Self.jsonResponse(object: store.checkInStatus()) }
+        }
+
         if method == "GET" && path == "/config" {
             let data: Data = await MainActor.run {
                 // Mode, discovery source and filters live only in the settings file (GET /settings).
