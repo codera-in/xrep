@@ -360,6 +360,12 @@ public final class AppStateStore: ObservableObject {
 
     private static let maxLogFileBytes = 1_000_000
 
+    /// The last `count` lines of the debug log file (oldest first), for GET /logs.
+    public func debugLogTail(_ count: Int) -> [String] {
+        guard let text = try? String(contentsOf: debugLogFileURL, encoding: .utf8) else { return [] }
+        return Array(text.split(separator: "\n", omittingEmptySubsequences: true).suffix(count).map(String.init))
+    }
+
     private func appendToLogFile(_ entry: DebugLogEntry) {
         let formatter = ISO8601DateFormatter()
         let line = "\(formatter.string(from: entry.timestamp)) [\(entry.level.rawValue)] \(entry.source): \(entry.message)\n"

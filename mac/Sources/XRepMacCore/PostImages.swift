@@ -383,9 +383,14 @@ struct PostImageCanvas: View {
         let parts = quote.uppercased()
             .replacingOccurrences(of: "—", with: " — ").replacingOccurrences(of: "  ", with: " ")
             .components(separatedBy: "*")
-        return parts.enumerated().reduce(Text("")) { text, part in
-            text + Text(part.element).font(font).foregroundColor(part.offset % 2 == 1 ? Self.emphasis : .black)
+        var lettering = AttributedString()
+        for (i, part) in parts.enumerated() {
+            var run = AttributedString(part)
+            run.font = font
+            run.foregroundColor = i % 2 == 1 ? Self.emphasis : .black
+            lettering += run
         }
+        return Text(lettering)
     }
 
     static let emphasis = Color(red: 0.86, green: 0.27, blue: 0.13)

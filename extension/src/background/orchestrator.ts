@@ -100,6 +100,10 @@ async function recordTrigger(
     outcome,
     reason,
   });
+  // Every run's outcome also goes to the Mac app's log, so a track that stops acting can be
+  // diagnosed from the Mac (skips and deferrals were invisible there before).
+  const level = outcome === 'failed' ? 'WARN' : 'INFO';
+  await sendDebugLog(level, `track:${track}`, `${trigger} ${outcome}${reason ? `: ${reason}` : ''} (scanned ${candidatesScanned}, skipped ${skippedCount}, sent ${sentCount})`);
 }
 
 async function deferAlarmShort(alarmName: string, stats: DailyStats, field: 'nextRunAt' | 'nextHandshakeAt' | 'nextMentionAt' | 'nextFollowBackAt'): Promise<void> {
@@ -607,7 +611,28 @@ export async function runHandshakeCycle(trigger: 'alarm' | 'manual'): Promise<{ 
           postRes.message,
         );
         scheduledNext = true;
+        return { ok: false, message: postRes.message };
       }
+      // Record the failure and don't pick this post again: it failed the same way on every later
+      // run and nothing showed it (same fix as auto-replies). This also starts the author's cooldown.
+      await appendLog({
+        id: crypto.randomUUID(),
+        timestamp: Date.now(),
+        tweetId: chosen.tweetId,
+        tweetUrl: chosen.url,
+        authorHandle: chosen.authorHandle,
+        tweetSnippet: chosen.text.slice(0, 120),
+        replyText,
+        niche: 'Handshake',
+        outcome: 'failed',
+        filterDetails: filterSummary,
+        error: postRes.message,
+      });
+      await recordRepliedTweet(chosen.tweetId, chosen.authorHandle);
+      stats.status = 'error';
+      stats.statusMessage = `Handshake to @${chosen.authorHandle} failed: ${postRes.message}`;
+      await saveStats(stats);
+      await recordTrigger(stats, 'handshake', trigger, 'failed', 1, 0, 0, postRes.message);
       return { ok: false, message: postRes.message };
     }
 

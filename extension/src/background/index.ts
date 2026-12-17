@@ -206,7 +206,8 @@ chrome.runtime.onMessage.addListener((message: BackgroundMessage, sender, sendRe
           stats.status = 'idle';
           stats.runProgress = undefined;
           stats.runStep = undefined;
-          stats.statusMessage = 'Safe Copilot Mode (Manual Only)';
+          // A run was cut off (extension reloaded or the worker stopped); the next one is scheduled.
+          stats.statusMessage = 'Idle: the last run was interrupted; the next one is scheduled.';
           await saveStats(stats);
         }
         if (!automationAllowed(config)) await disableAllAutomatedAlarms();

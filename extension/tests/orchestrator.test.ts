@@ -491,8 +491,9 @@ describe('orchestrator & background', () => {
       ...DEFAULT_CONFIG,
       enabled: true,
       anthropicKeySaved: true,
+      // Equal start and end means active all day, so the test does not fail between 23:00 and midnight.
       activeHoursStart: 0,
-      activeHoursEnd: 23,
+      activeHoursEnd: 0,
       handshake: { ...DEFAULT_CONFIG.handshake, enabled: true, followOnConnect: true },
     });
 
@@ -532,6 +533,35 @@ describe('orchestrator & background', () => {
     // The pause switches Automation off only; the owner's Handshake switch stays as it was.
     expect((rlStore['xrep_config'] as { enabled: boolean; handshake: { enabled: boolean } }).handshake.enabled).toBe(true);
     expect((rlStore['xrep_stats'] as { cooldownUntil?: number }).cooldownUntil).toBeGreaterThan(Date.now());
+  });
+
+  it('records a failed handshake post, marks the post as tried, and tells the Mac log', async () => {
+    const { store } = setupChromeEnv({ postResponse: { ok: false, message: 'Reply composer did not open.' } });
+    await saveConfig({
+      ...DEFAULT_CONFIG,
+      enabled: true,
+      anthropicKeySaved: true,
+      handshake: { ...DEFAULT_CONFIG.handshake, enabled: true },
+    });
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ content: [{ type: 'text', text: 'hey! building easydp.in for dpdp compliance' }] }),
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const res = await runHandshakeCycle('manual');
+    expect(res.ok).toBe(false);
+
+    // Visible in Recent Activity with X's reason, instead of vanishing.
+    const failed = (await getLogs()).find((l) => l.outcome === 'failed' && l.niche === 'Handshake');
+    expect(failed?.error).toContain('Reply composer did not open');
+    // Marked as tried, so the next run picks a different post.
+    expect(JSON.stringify(store['xrep_replied_tweets'] ?? store)).toContain(failed?.tweetId ?? 'missing');
+    expect((store['xrep_stats'] as { statusMessage?: string }).statusMessage).toContain('Handshake to @');
+    // The outcome reaches the Mac log.
+    const telemetry = fetchMock.mock.calls.find(([url, init]) =>
+      String(url).endsWith('/telemetry') && String((init as RequestInit)?.body).includes('track:handshake'));
+    expect(String((telemetry?.[1] as RequestInit)?.body)).toContain('failed');
   });
 
   it('syncs follower snapshot and computes new followers & unfollowers with partial-scan guard', async () => {

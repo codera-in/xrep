@@ -13,6 +13,9 @@ public final class LocalBridgeServer: @unchecked Sendable {
     public static let allowedClaudeModels: Set<String> = ["claude-haiku-4-5", "claude-sonnet-4-5"]
     public static let maxClaudeTokens = 4096
     public static let maxProxyBodyBytes = 64_000
+    /// GET /logs: lines returned when no `tail` is given, and the most it returns.
+    public static let logTailDefault = 50
+    public static let logTailMax = 500
 
     public init(port: UInt16 = 4789, store: AppStateStore) {
         self.port = port
@@ -121,6 +124,15 @@ public final class LocalBridgeServer: @unchecked Sendable {
                 "paused": paused != nil,
                 "pauseMessage": paused ?? "",
             ])
+        }
+
+        // The last lines of the debug log, for debugging from a terminal on this Mac (the app is
+        // sandboxed, so its log folder is not readable from outside). Localhost only, and web pages
+        // are refused above by Origin.
+        if method == "GET" && path == "/logs" {
+            let tail = Int(urlComps?.queryItems?.first(where: { $0.name == "tail" })?.value ?? "") ?? Self.logTailDefault
+            let lines = await MainActor.run { store.debugLogTail(max(1, min(Self.logTailMax, tail))) }
+            return Self.jsonResponse(object: ["ok": true, "lines": lines])
         }
 
         if method == "GET" && path == "/config" {

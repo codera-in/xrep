@@ -23,6 +23,15 @@
 - Linear: <issue id — ticket updated with root cause + prevention>
 -->
 
+### P-001 — fal caricature request timed out silently
+- Date: 2026-12-16 · Feature: comic-character · Caught in: dev (owner testing)
+- Missed by: implementer · Caught by: user ("showing the spinner but after that I don't see any result")
+- What happened: "Create my character" asked fal for 4 images in one request. Drawing took longer than URLSession's 60 s default, the call failed, and Settings had no place to show the error, so the spinner stopped and the button came back as if nothing had happened.
+- Root cause (retro): implementation. The fal call was only tested against a fake transport, which answers instantly, and the new Settings section had no error state. No live call was made before telling the owner it worked.
+- Prevention: generation calls set an explicit timeout (FalClient.requestTimeout = 180 s); multi-image requests run as parallel single-image requests; every async action in a settings section shows its failure inline.
+- Test: mac/Tests/XRepMacTests/PostImageTests.swift ("Comic with me…": fal 500 shows characterError; 4 POSTs each with timeoutInterval >= 180)
+- Linear: none
+
 ## Retired
 
 ## Completed

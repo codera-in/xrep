@@ -100,4 +100,22 @@ struct SettingsBridgeTests {
         #expect(statusLine(ext) == "HTTP/1.1 200 OK")
         _ = fx.store
     }
+
+    @Test("GET /logs returns the last lines of the debug log, capped; web pages are refused")
+    func logsTail() async {
+        let fx = makeFixture()
+        for i in 1...5 { fx.store.log(level: .info, source: "Test", message: "line \(i)") }
+
+        let last2 = bodyObject(await fx.bridge.routeRequest(raw: request("GET", "/logs?tail=2")))
+        let lines = last2["lines"] as? [String] ?? []
+        #expect(lines.count == 2)
+        #expect(lines.last?.hasSuffix("Test: line 5") == true)
+        #expect(lines.first?.hasSuffix("Test: line 4") == true)
+
+        let all = bodyObject(await fx.bridge.routeRequest(raw: request("GET", "/logs?tail=100000")))
+        #expect((all["lines"] as? [String])?.count ?? 0 <= LocalBridgeServer.logTailMax)
+
+        let web = await fx.bridge.routeRequest(raw: request("GET", "/logs", origin: "https://example.com"))
+        #expect(statusLine(web) == "HTTP/1.1 403 Forbidden")
+    }
 }
