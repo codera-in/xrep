@@ -347,6 +347,9 @@ public struct QueuedPostDraft: Codable, Sendable, Identifiable {
     public var imageReaction: String?
     /// The comic's outfit when the line speaks as someone else (kept so a remake dresses them the same).
     public var imageOutfit: String?
+    /// Every image made for this draft, oldest first, so a better earlier one can be used again
+    /// (the current one is among them). Nil on drafts from before versions: just the current image.
+    public var imageVersions: [ImageVersion]?
 
     public init(
         id: String = UUID().uuidString,

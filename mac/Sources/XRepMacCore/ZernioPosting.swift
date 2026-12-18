@@ -87,16 +87,13 @@ extension AppStateStore {
     }
 
     /// `count` free times for the account, from `from` onward, using `times` (or the account's post times).
-    public func planSlots(accountId: String, count: Int, times: [String]? = nil, from: Date = Date()) -> [Date] {
+    /// `excluding` is the draft being timed, so its own current time does not count as taken.
+    public func planSlots(accountId: String, count: Int, times: [String]? = nil, from: Date = Date(), excluding draftId: String? = nil) -> [Date] {
         let account = accounts.first { $0.id == accountId }
         let dayTimes = (times ?? account?.draftTimes ?? ["09:30"]).compactMap(SocialAccountProfile.minutes(of:)).sorted()
         guard count > 0, !dayTimes.isEmpty else { return [] }
         let cal = Calendar.current
-        let taken = Set(
-            drafts.filter { $0.accountId == accountId }.compactMap(\.scheduledFor).map { Int($0.timeIntervalSince1970 / 60) }
-            + jobs.filter { $0.accountId == accountId && ($0.status == .scheduled || $0.status == .pending) }
-                .compactMap(\.scheduledFor).map { Int($0.timeIntervalSince1970 / 60) }
-        )
+        let taken = takenMinutes(accountId: accountId, excluding: draftId)
         var slots: [Date] = []
         let startDay = cal.startOfDay(for: from)
         for dayOffset in 0..<(count + 400) {
@@ -150,9 +147,9 @@ extension AppStateStore {
         let draft = drafts[idx]
         let at = max(draft.scheduledFor ?? now, now)
         do {
-            // A LinkedIn draft's image (experiment) is uploaded first and goes out with the post.
+            // The draft's image (LinkedIn, or X via Zernio) is uploaded first and goes out with the post.
             var imageUrl: String?
-            if draft.platform == .linkedin, let file = draft.imageFile, let data = try? Data(contentsOf: imagesDir.appendingPathComponent(file)) {
+            if let file = draft.imageFile, let data = try? Data(contentsOf: imagesDir.appendingPathComponent(file)) {
                 imageUrl = try await client.uploadImage(data, filename: file)
             }
             // Same draft, text, time and image give the same key: approving twice returns the same post.
@@ -167,6 +164,7 @@ extension AppStateStore {
             guard let i = drafts.firstIndex(where: { $0.id == draftId }) else { return }
             drafts[i].approved = true
             drafts[i].zernioPostId = post.id
+            pruneImageVersions(draftId)
             saveDrafts()
             var job = ExtensionJob(
                 accountId: draft.accountId, accountLabel: currentLabel(draft), platform: draft.platform, action: .publishPost,
@@ -179,7 +177,7 @@ extension AppStateStore {
             jobs.removeAll { $0.zernioPostId == post.id }
             jobs.insert(job, at: 0)
             saveJobs()
-            log(level: .info, source: draft.accountLabel, message: "Scheduled on Zernio for \(at.formatted(date: .omitted, time: .shortened))\(draft.platform == .x ? " (\(ZernioClient.costLabel(for: draft.postText)))" : "")")
+            log(level: .info, source: draft.accountLabel, message: "Scheduled on Zernio for \(at.formatted(date: .omitted, time: .shortened))\(draft.platform == .x ? " (\(ZernioClient.costLabel(for: draft.postText))\(imageUrl == nil ? "" : " + image, price not confirmed yet"))" : "")")
             statusMessage = "Scheduled on Zernio · \(at.formatted(date: .omitted, time: .shortened))"
             apply(post, now: now)  // a time already past publishes at once
         } catch {
@@ -379,7 +377,7 @@ extension AppStateStore {
         log(level: .error, source: jobs[idx].accountLabel, message: "PUBLISH_POST failed: \(message)")
     }
 
-    private func zernioAccount(_ client: ZernioClient, _ platform: SocialPlatform, linked: String? = nil) async throws -> String {
+    func zernioAccount(_ client: ZernioClient, _ platform: SocialPlatform, linked: String? = nil) async throws -> String {
         if let linked, !linked.isEmpty { return linked }
         if platform == .x {
             if let id = zernioAccountId { return id }

@@ -7,8 +7,17 @@ function jevUrl(bridgeUrl: string): string {
 
 export type PostIntent = 'networking' | 'build_in_public' | 'tech_discussion' | 'off_topic';
 
+/**
+ * At or above this, a post is mainly benchmarks, prices or a comparison between products, models or
+ * tools. The owner has no data of their own to add, so a reply there is a guess dressed as an
+ * opinion (Dec 17 2026: "if gpt-6.3 is fast enuf, that 3x cost gap wld crush claude's roi").
+ */
+export const DATA_POST_SKIP_AT = 0.6;
+
 export interface JevEvaluation {
   relevant: boolean;
+  /** Set when the post was skipped for being mainly numbers or a comparison. */
+  dataPost: boolean;
   intent: PostIntent;
   noul: number;
   score: number;
@@ -20,6 +29,7 @@ export interface JevEvaluation {
 interface JevApiResponse {
   answers?: {
     is_relevant?: { noul?: number };
+    is_data_comparison?: { noul?: number };
     post_intent?: { choice?: PostIntent; confidence?: number };
     reply_quality?: { score?: number; confidence?: number };
     virality_potential?: { score?: number; confidence?: number };
@@ -48,6 +58,11 @@ export async function evaluatePostWithJev(
           type: 'noul',
           instructions:
             'The post is written in English and is genuinely about tech, software, AI, startups, SaaS, indie hacking, building in public, or builders connecting — not non-English, off-topic, poetry, politics, crypto spam, or job postings.',
+        },
+        is_data_comparison: {
+          type: 'noul',
+          instructions:
+            'The post is mainly built on benchmark scores, prices, costs or a comparison between products, AI models, tools or companies (for example "Model A scores 64.8 vs Model B 64.0 and costs 3x more"), so a good reply would need data of your own. NOT a builder sharing their own progress numbers (users, revenue, followers, a launch).',
         },
         post_intent: {
           type: 'choice',
@@ -94,10 +109,13 @@ export async function evaluatePostWithJev(
   const score = data.answers?.reply_quality?.score ?? 0;
   const virality = data.answers?.virality_potential?.score ?? 0;
 
-  const relevant = noul >= 0.55 && intent !== 'off_topic' && score >= 1;
-  const summary = `Jev: noul=${noul.toFixed(2)}, intent=${intent} (${Math.round(confidence * 100)}%), quality=${score}/2, virality=${virality}/3`;
+  const dataNoul = data.answers?.is_data_comparison?.noul ?? 0;
+  const dataPost = dataNoul >= DATA_POST_SKIP_AT;
 
-  return { relevant, intent, noul, score, virality, confidence, summary };
+  const relevant = noul >= 0.55 && intent !== 'off_topic' && score >= 1 && !dataPost;
+  const summary = `Jev: noul=${noul.toFixed(2)}, intent=${intent} (${Math.round(confidence * 100)}%), quality=${score}/2, virality=${virality}/3${dataPost ? `, numbers/comparison post=${dataNoul.toFixed(2)} (skipped)` : ''}`;
+
+  return { relevant, dataPost, intent, noul, score, virality, confidence, summary };
 }
 
 export async function testJevApiKey(

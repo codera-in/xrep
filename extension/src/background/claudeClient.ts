@@ -41,6 +41,7 @@ export function buildSystemPrompt(
 4. If the post is a regular relevant update, insight, opinion, or question: reply only if the user can genuinely relate to it from the experience above, and reply to the substance of the post. Do NOT force a self-intro or self-promotion.
 5. ${HONESTY_RULE}
 6. If the post is mainly about something outside the user's experience (a tactic, channel, tool, market or result they have not worked with), output ONLY the exact word: SKIP. Do not cover the gap with a confident opinion or a question tacked onto one.
+6b. If the post is mainly benchmark scores, prices, costs or a comparison between products, AI models, tools or companies, output ONLY the exact word: SKIP. The user has no data of their own on it, and a take on someone else's numbers is a guess. (A builder sharing their own progress numbers is fine.)
 7. Always write ONLY in English, in all lowercase, never use "ngl" or "tbh", and occasionally include 1 small natural typo. ${NATURAL_STYLE_RULE}
 8. Keep the reply very short and punchy (1 sentence, max 140 characters). Output ONLY the reply text (or SKIP) with no surrounding quotes or preamble.`,
   );
@@ -48,23 +49,14 @@ export function buildSystemPrompt(
   return parts.join('\n\n');
 }
 
-/**
- * Share of replies that end with one question about the other person's own work. Questions like
- * "what are you building?" bring people to the profile; the reply style otherwise leans to plain
- * statements. Chosen in code, since a model asked to do something "half the time" does not.
- */
-export const REPLY_QUESTION_SHARE = 0.5;
-
-export const ASK_ABOUT_THEM_HINT =
-  '\nEnd this reply with ONE short, specific question about what they are building or a concrete detail of their post (for example what it does, who it is for, what broke). Not a generic "what do you think?", and not about the user.';
-
+// No forced questions: the owner found them random (Dec 17 2026). A question comes only when the
+// reply style rule finds one precise question about a detail in the post.
 export async function generateReply(
   config: Pick<ExtensionConfig, 'anthropicKeySaved' | 'productPosts' | 'claudeModel' | 'personaPrompt' | 'userBio' | 'niches'>,
   tweet: Pick<TweetCandidate, 'authorHandle' | 'authorName' | 'text'>,
   fetchFn: typeof fetch = fetch,
   detectedIntent?: PostIntent,
   viralityScore?: number,
-  askAboutThem: boolean = Math.random() < REPLY_QUESTION_SHARE,
 ): Promise<string | null> {
   if (!config.anthropicKeySaved) {
     throw new Error('Anthropic API key is not configured.');
@@ -76,7 +68,7 @@ export async function generateReply(
     typeof viralityScore === 'number' && viralityScore >= 2
       ? `\nThis post has high virality potential (${viralityScore}/3) — keep the reply playful and punchy, but never at the cost of honesty.`
       : '\nKeep the tone light and a little fun.';
-  const userMessage = `Post by ${tweet.authorName || tweet.authorHandle} (@${tweet.authorHandle}):\n"${tweet.text}"${intentHint}${funHint}${askAboutThem ? ASK_ABOUT_THEM_HINT : ''}\n\nWrite a natural reply:`;
+  const userMessage = `Post by ${tweet.authorName || tweet.authorHandle} (@${tweet.authorHandle}):\n"${tweet.text}"${intentHint}${funHint}\n\nWrite a natural reply:`;
 
   const response = await fetchFn(claudeUrl(config), {
     method: 'POST',

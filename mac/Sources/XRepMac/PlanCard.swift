@@ -10,6 +10,8 @@ struct PlanCard: View {
     @Binding var busy: Bool
     @State private var pickingTime = false
     @State private var pickedTime = Date()
+    @State private var suggesting = false
+    @State private var suggestNote: String?
     @State private var editingAngle = false
 
     private var status: AppStateStore.RowStatus { store.rowStatus(row) }
@@ -39,6 +41,7 @@ struct PlanCard: View {
         HStack(spacing: 8) {
             Button {
                 pickedTime = store.rowDate(row) ?? store.nextFreeSlot(accountId: row.accountId)
+                suggestNote = nil
                 pickingTime = true
             } label: {
                 Label(timeText, systemImage: "calendar").font(.callout.bold())
@@ -64,23 +67,35 @@ struct PlanCard: View {
 
     private var timePicker: some View {
         VStack(alignment: .leading, spacing: 10) {
-            DatePicker("Post at", selection: $pickedTime, in: Date()..., displayedComponents: [.date, .hourAndMinute])
-                .datePickerStyle(.graphical)
+            PostTimeChooser(selection: $pickedTime, postTimes: account?.draftTimes ?? [])
+            if let note = suggestNote { Text(note).font(.caption2).foregroundStyle(.secondary) }
             HStack {
+                Button(suggesting ? "Asking Zernio…" : "Pick a time for me") {
+                    suggesting = true
+                    Task {
+                        let pick = await store.suggestedTime(accountId: row.accountId, platform: account?.platform ?? .linkedin,
+                                                             excluding: row.draftId)
+                        pickedTime = pick.at
+                        suggestNote = pick.note
+                        suggesting = false
+                    }
+                }
+                .buttonStyle(.link).disabled(suggesting)
                 if status == .scheduled { Text("Zernio moves the post.").font(.caption).foregroundStyle(.secondary) }
                 Spacer()
                 Button("Cancel") { pickingTime = false }
-                Button("Save time") {
+                Button(saveTimeLabel(pickedTime)) {
                     pickingTime = false
                     let when = pickedTime
                     busy = true
                     Task { await store.setRowTime(row.id, when); busy = false }
                 }
                 .buttonStyle(.borderedProminent)
+                .disabled(pickedTime <= Date())
             }
         }
-        .padding(12)
-        .frame(width: 320)
+        .padding(14)
+        .frame(width: 520)
     }
 
     @ViewBuilder

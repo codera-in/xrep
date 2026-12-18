@@ -38,6 +38,13 @@ public enum PostImageStyle: String, Codable, CaseIterable, Sendable {
 
     public var costLabel: String { falUsd == 0 ? "free" : String(format: "~$%.3f", falUsd) }
 
+    /// The short price on each look in the picker: "free", "$0.003", "$0.04".
+    public var priceTag: String {
+        if falUsd == 0 { return "free" }
+        let cents = String(format: "$%.3f", falUsd)
+        return cents.hasSuffix("0") ? String(cents.dropLast()) : cents
+    }
+
     /// The fal model: FLUX schnell (cheapest) or Recraft V3 in its digital-illustration style.
     var falModel: String? {
         switch self {
@@ -403,8 +410,14 @@ struct PostImageCanvas: View {
         let bubbleRight = roomRight >= roomLeft
         let room = max(roomLeft, roomRight) * inner.width - 70
         let bubbleWidth = format == .portrait ? max(room, inner.width * 0.62) : min(max(room, 320), 480)
+        let drop = Self.pictureDrop(face: speaker, bubbleWidth: bubbleWidth, quote: quote, format: format, inner: inner)
         return ZStack(alignment: bubbleRight ? .topTrailing : .topLeading) {
-            filled(picture).frame(width: inner.width, height: inner.height).clipped()
+            // The model sometimes draws the head high: the picture moves down so the bubble never covers it.
+            ZStack(alignment: .top) {
+                Self.paper
+                filled(picture).frame(width: inner.width, height: inner.height).offset(y: drop)
+            }
+            .frame(width: inner.width, height: inner.height).clipped()
             VStack(alignment: bubbleRight ? .leading : .trailing, spacing: -8) {
                 lettering
                     .multilineTextAlignment(.center)
@@ -430,7 +443,7 @@ struct PostImageCanvas: View {
 
     /// Comic lettering: bold condensed capitals, black, with the *marked* words in the theme's red-orange.
     private var lettering: Text {
-        let font = Font.custom("AvenirNextCondensed-Heavy", size: format == .portrait ? 50 : 40)
+        let font = Font.custom("AvenirNextCondensed-Heavy", size: Self.letteringSize(format))
         let parts = quote.uppercased()
             .replacingOccurrences(of: "—", with: " — ").replacingOccurrences(of: "  ", with: " ")
             .components(separatedBy: "*")
@@ -445,6 +458,31 @@ struct PostImageCanvas: View {
     }
 
     static let emphasis = Color(red: 0.86, green: 0.27, blue: 0.13)
+
+    static func letteringSize(_ format: PostImageFormat) -> CGFloat { format == .portrait ? 50 : 40 }
+
+    /// Most the picture moves down; past this the bottom (desk, props) would be cut too much.
+    static let maxDropShare: CGFloat = 0.3
+
+    /// How far (in points) to move the comic picture down so the bubble ends above the head. Vision's
+    /// face box stops at the brow, so the head top is taken as half a face higher (hair, forehead).
+    /// Only when the bubble sits over the head (portrait, or a landscape face with no room beside it).
+    static func pictureDrop(face: CGRect?, bubbleWidth: CGFloat, quote: String, format: PostImageFormat, inner: CGSize) -> CGFloat {
+        guard let face else { return 0 }
+        if format != .portrait, max(face.minX, 1 - face.maxX) * inner.width - 70 >= 320 { return 0 }
+        let headTop = (1 - min(face.maxY + face.height * 0.5, 1)) * inner.height
+        let bubbleBottom = 30 + bubbleHeight(quote, width: bubbleWidth, format: format) + 40  // top gap, bubble, tail
+        return min(max(bubbleBottom - headTop, 0), inner.height * maxDropShare)
+    }
+
+    /// The bubble's height for this quote: lettering wrapped at the bubble's width, plus its padding.
+    static func bubbleHeight(_ quote: String, width: CGFloat, format: PostImageFormat) -> CGFloat {
+        let font = NSFont(name: "AvenirNextCondensed-Heavy", size: letteringSize(format)) ?? .boldSystemFont(ofSize: letteringSize(format))
+        let text = NSAttributedString(string: quote.uppercased().replacingOccurrences(of: "*", with: ""), attributes: [.font: font])
+        let box = text.boundingRect(with: CGSize(width: max(width - 52, 50), height: .greatestFiniteMagnitude),
+                                    options: [.usesLineFragmentOrigin, .usesFontLeading])
+        return ceil(box.height) + 36
+    }
 
     /// The character's face in the picture (0–1, Vision's box), or the whole person if no face is
     /// found (cartoon faces usually register). Nil when neither is found.
@@ -614,17 +652,29 @@ extension AppStateStore {
         draft.imageFile.flatMap { NSImage(contentsOf: imagesDir.appendingPathComponent($0)) }
     }
 
-    /// Makes (or remakes, with a new idea) the draft's image in this style. Only LinkedIn drafts.
-    public func makePostImage(_ draftId: String, style: PostImageStyle, newIdea: Bool = false) async {
-        guard let draft = drafts.first(where: { $0.id == draftId }), draft.platform == .linkedin,
+    /// Makes (or remakes, with a new idea) the draft's image in this style: LinkedIn drafts, and X
+    /// drafts that go through Zernio. `brief` is the owner's edited prompt; it is drawn as given.
+    /// Every image is kept as a version; switching back to a look already made reuses it for free.
+    public func makePostImage(_ draftId: String, style: PostImageStyle, newIdea: Bool = false, brief edited: ImageBrief? = nil) async {
+        guard let draft = drafts.first(where: { $0.id == draftId }), canHaveImage(draft),
               let account = accounts.first(where: { $0.id == draft.accountId }) else { return }
+        if edited == nil, !newIdea, style != draft.imageStyle,
+           let made = imageVersions(draft).last(where: { $0.style == style }),
+           let i = drafts.firstIndex(where: { $0.id == draftId }) {
+            setCurrentImage(i, made)
+            saveDrafts()
+            statusMessage = "Using your earlier \(style.label) image · free"
+            return
+        }
         imageWorking[draftId] = style
         defer { imageWorking[draftId] = nil }
         do {
             var brief: ImageBrief
             // A comic needs a scene with the person in it, so switching to or from Comic asks for a new one.
             let wasComic = draft.imageStyle == .comic
-            if !newIdea, (style == .comic) == wasComic, let q = draft.imageQuote, let i = draft.imageIdea {
+            if let edited {
+                brief = edited
+            } else if !newIdea, (style == .comic) == wasComic, let q = draft.imageQuote, let i = draft.imageIdea {
                 brief = ImageBrief(quote: q, idea: i, reaction: draft.imageReaction.flatMap(ComicReaction.init(rawValue:)),
                                    outfit: draft.imageOutfit ?? ImageBrief.roleOutfit(in: i + " " + q))
             } else {
@@ -663,16 +713,9 @@ extension AppStateStore {
                 try raw.write(to: imagesDir.appendingPathComponent(rawFile!))
             }
             guard let i = drafts.firstIndex(where: { $0.id == draftId }) else { return }
-            for old in [drafts[i].imageFile, drafts[i].imageRawFile].compactMap({ $0 }) {
-                try? FileManager.default.removeItem(at: imagesDir.appendingPathComponent(old))
-            }
-            drafts[i].imageFile = file
-            drafts[i].imageRawFile = rawFile
-            drafts[i].imageStyle = style
-            drafts[i].imageQuote = brief.quote
-            drafts[i].imageIdea = brief.idea
-            drafts[i].imageReaction = style == .comic ? brief.reaction?.rawValue : nil
-            drafts[i].imageOutfit = style == .comic ? brief.outfit : nil
+            // The earlier image stays as a version (Dec 18 2026): the new one may be worse.
+            addImageVersion(i, ImageVersion(file: file, rawFile: rawFile, style: style, quote: brief.quote, idea: brief.idea,
+                                            reaction: brief.reaction?.rawValue, outfit: brief.outfit))
             saveDrafts()
             statusMessage = "Image ready · \(style.label) · \(style.costLabel)"
         } catch {
@@ -683,9 +726,8 @@ extension AppStateStore {
 
     public func removePostImage(_ draftId: String) {
         guard let i = drafts.firstIndex(where: { $0.id == draftId }) else { return }
-        for old in [drafts[i].imageFile, drafts[i].imageRawFile].compactMap({ $0 }) {
-            try? FileManager.default.removeItem(at: imagesDir.appendingPathComponent(old))
-        }
+        imageVersions(drafts[i]).forEach(deleteImageFiles)
+        drafts[i].imageVersions = nil
         drafts[i].imageFile = nil
         drafts[i].imageRawFile = nil
         drafts[i].imageStyle = nil

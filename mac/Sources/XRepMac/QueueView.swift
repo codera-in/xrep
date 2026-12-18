@@ -10,6 +10,9 @@ struct QueueView: View {
     @State private var redrafting: Set<String> = []
     @State private var scheduling = false
     @State private var imageBusy = false
+    /// The draft whose Post at chooser is open, and the time being chosen.
+    @State private var timeDraftId: String?
+    @State private var timeChoice = Date()
 
     var body: some View {
         ScrollView {
@@ -135,22 +138,48 @@ struct QueueView: View {
                 if !approved {
                     // When it goes out. Untouched, it posts as soon as it is scheduled.
                     HStack(spacing: 8) {
-                        DatePicker(
-                            "Post at",
-                            selection: Binding(
-                                get: { d.scheduledFor ?? Date() },
-                                set: { draft.wrappedValue.scheduledFor = $0; store.saveDrafts() }
-                            ),
-                            in: Date()...,
-                            displayedComponents: [.date, .hourAndMinute]
-                        )
-                        .font(.caption)
-                        .fixedSize()
-                        Button("Pick a time for me") {
-                            draft.wrappedValue.scheduledFor = store.nextFreeSlot(accountId: d.accountId)
-                            store.saveDrafts()
+                        Text("Post at").font(.caption)
+                        Button {
+                            timeChoice = d.scheduledFor.map { max($0, Date()) } ?? store.nextFreeSlot(accountId: d.accountId)
+                            timeDraftId = d.id
+                        } label: {
+                            Label(d.scheduledFor.map(whenText) ?? "Choose a time", systemImage: "calendar").font(.caption)
+                        }
+                        .popover(isPresented: Binding(get: { timeDraftId == d.id }, set: { if !$0 { timeDraftId = nil } }),
+                                 arrowEdge: .bottom) {
+                            VStack(alignment: .leading, spacing: 10) {
+                                PostTimeChooser(selection: $timeChoice,
+                                                postTimes: store.accounts.first { $0.id == d.accountId }?.draftTimes ?? [])
+                                HStack {
+                                    Spacer()
+                                    Button("Cancel") { timeDraftId = nil }
+                                    Button(saveTimeLabel(timeChoice)) {
+                                        draft.wrappedValue.scheduledFor = timeChoice
+                                        store.pickTimeNotes[d.id] = nil
+                                        store.saveDrafts()
+                                        timeDraftId = nil
+                                    }
+                                    .buttonStyle(.borderedProminent)
+                                    .disabled(timeChoice <= Date())
+                                }
+                            }
+                            .padding(14)
+                            .frame(width: 520)
+                        }
+                        Button {
+                            Task { await store.pickTime(d.id) }
+                        } label: {
+                            if store.pickingTime.contains(d.id) {
+                                HStack(spacing: 4) { ProgressView().controlSize(.mini); Text("Asking Zernio…") }
+                            } else {
+                                Text("Pick a time for me")
+                            }
                         }
                         .font(.caption)
+                        .disabled(store.pickingTime.contains(d.id))
+                        .help(d.platform == .linkedin
+                              ? "The hour your LinkedIn posts get the most engagement (Zernio), else your post times"
+                              : "Your next free post time")
                         Spacer()
                     }
                 }
@@ -221,7 +250,8 @@ struct QueueView: View {
             return "Scheduled on Zernio · \(store.currentLabel(d)) · \(at)\(cost)"
         }
         let time = d.scheduledFor.map { $0 > Date() ? "posts \(whenText($0))" : "posts when scheduled" } ?? "posts when scheduled"
-        return d.approved == true ? "Approved · \(time)\(mode)" : "\(chars) · \(time)\(mode)"
+        let picked = store.pickTimeNotes[d.id].map { " · \($0)" } ?? ""
+        return d.approved == true ? "Approved · \(time)\(mode)" : "\(chars) · \(time)\(picked)\(mode)"
     }
 
     /// "9:30 AM" today, else "Thu 18 Dec, 9:30 AM".

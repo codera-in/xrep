@@ -164,6 +164,32 @@ export function isAutomationTab(tabId: number | undefined): boolean {
   return isRunningCycle && tabId !== undefined && tabId === automationTabId;
 }
 
+/** How long XRep waits for its tab to accept leaving before moving it anyway. */
+const ALLOW_LEAVE_WAIT_MS = 1000;
+
+/**
+ * Moves XRep's own tab to `url`. The page is first told that leaving is fine, so a composer XRep
+ * left text in does not pop X's "Leave site?" dialog, which brings Chrome to the front and stalls
+ * the run. Only for XRep's tab: never call it on a tab of the owner's.
+ */
+export async function navigateAutomationTab(tabId: number, url: string): Promise<void> {
+  // With background-tab reuse off, XRep drives a tab in the owner's window: X's warning stays there.
+  const [tab, stats] = await Promise.all([
+    chrome.tabs.get(tabId).catch(() => undefined),
+    getConfig().then((c) => ensureTodayStats(c)).catch(() => undefined),
+  ]);
+  const ours = stats?.managedTabId === tabId || (stats?.managedWindowId !== undefined && tab?.windowId === stats.managedWindowId);
+  if (!ours) {
+    await chrome.tabs.update(tabId, { url });
+    return;
+  }
+  await Promise.race([
+    chrome.tabs.sendMessage(tabId, { type: 'ALLOW_LEAVE' } satisfies ContentMessage).catch(() => undefined),
+    sleep(ALLOW_LEAVE_WAIT_MS),
+  ]);
+  await chrome.tabs.update(tabId, { url });
+}
+
 async function getOrCreateXTab(config: ExtensionConfig, stats: DailyStats, url: string): Promise<number> {
   automationTabId = await openXTab(config, stats, url);
   return automationTabId;
@@ -178,7 +204,7 @@ async function openXTab(config: ExtensionConfig, stats: DailyStats, url: string)
       // It must also still be in XRep's own window; a tab the owner dragged into theirs is theirs now.
       const inOwnWindow = !chrome.windows || existing.windowId === stats.managedWindowId;
       if (existing.id && isXUrl(existing.url ?? existing.pendingUrl) && inOwnWindow) {
-        await chrome.tabs.update(existing.id, { url });
+        await navigateAutomationTab(existing.id, url);
         return existing.id;
       }
     } catch {
@@ -328,7 +354,7 @@ async function postReplyWithFallback(
 
   await setRunStep(stats, 94, `Replying to @${chosen.authorHandle} from X's compose page...`);
   const intentUrl = `https://x.com/intent/post?in_reply_to=${encodeURIComponent(chosen.tweetId)}&text=${encodeURIComponent(replyText)}`;
-  await chrome.tabs.update(tabId, { url: intentUrl });
+  await navigateAutomationTab(tabId, intentUrl);
   await sleep(800);
   await waitForTabComplete(tabId);
   await sleep(2000);
@@ -564,7 +590,7 @@ export async function runHandshakeCycle(trigger: 'alarm' | 'manual'): Promise<{ 
           await setRunStep(stats, 62, `Handshake: evaluating @${candidate.authorHandle} with Jev...`);
           const jev = await evaluatePostWithJev(bridgeUrlFor(config), candidate, config.niches);
           summary = `${summary} · ${jev.summary}`;
-          if (jev.intent === 'off_topic' || (jev.intent !== 'networking' && !jev.relevant) || jev.noul < 0.35) {
+          if (jev.intent === 'off_topic' || (jev.intent !== 'networking' && !jev.relevant) || jev.noul < 0.35 || jev.dataPost) {
             await recordRepliedTweet(candidate.tweetId, candidate.authorHandle);
             await appendLog({
               id: crypto.randomUUID(),
@@ -613,7 +639,7 @@ export async function runHandshakeCycle(trigger: 'alarm' | 'manual'): Promise<{ 
 
     const isDryRun = config.mode === 'dry_run';
     await setRunStep(stats, 85, `Handshake: opening @${chosen.authorHandle}'s post...`);
-    await chrome.tabs.update(tabId, { url: chosen.url });
+    await navigateAutomationTab(tabId, chosen.url);
     await sleep(800);
     await waitForTabComplete(tabId);
     await sleep(2000);
@@ -1460,7 +1486,7 @@ export async function runMentionsCycle(trigger: 'alarm' | 'manual' = 'manual'): 
     }
 
     await setRunStep(stats, 78, `Opening @${chosen.authorHandle}'s comment...`);
-    await chrome.tabs.update(tabId, { url: chosen.url });
+    await navigateAutomationTab(tabId, chosen.url);
     await sleep(800);
     await waitForTabComplete(tabId);
     await sleep(2000);
@@ -1716,7 +1742,7 @@ async function pickCandidateMatchingFollowers(
     }
     if (followers === null) {
       await setRunStep(stats, 58, `Checking @${cand.authorHandle} followers...`);
-      await chrome.tabs.update(tabId, { url: `https://x.com/${cand.authorHandle}` });
+      await navigateAutomationTab(tabId, `https://x.com/${cand.authorHandle}`);
       await sleep(800);
       await waitForTabComplete(tabId);
       const res = await sendToTab<FollowerCountResult>(tabId, {
@@ -2017,7 +2043,7 @@ export async function runCycle(trigger: 'alarm' | 'manual'): Promise<void> {
 
     const isDryRun = config.mode === 'dry_run';
     await setRunStep(stats, 82, `Opening @${chosen.authorHandle}'s post...`);
-    await chrome.tabs.update(tabId, { url: chosen.url });
+    await navigateAutomationTab(tabId, chosen.url);
     await sleep(800);
     await waitForTabComplete(tabId);
     await sleep(2000);

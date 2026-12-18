@@ -1,6 +1,6 @@
 import { getConfig, getStoredStats } from '../shared/storage';
 import { CHECKIN_STATUS_KEY, type CheckInStatus } from '../shared/checkInCard';
-import { publishApprovedXPost } from './orchestrator';
+import { navigateAutomationTab, publishApprovedXPost } from './orchestrator';
 import type { ContentMessage, DesktopBridgeStatus, DesktopJob, PostResult, ScanResult } from '../shared/types';
 
 export const DESKTOP_BRIDGE_URL = 'http://127.0.0.1:4789';
@@ -26,15 +26,29 @@ async function saveDesktopBridgeStatus(status: DesktopBridgeStatus): Promise<voi
   await chrome.storage.local.set({ [DESKTOP_STATUS_KEY]: status });
 }
 
-async function openOrUpdateTargetTab(url: string): Promise<number> {
-  const hostPattern = url.includes('linkedin.com') ? 'https://www.linkedin.com/*' : 'https://x.com/*';
-  const existing = await chrome.tabs.query({ url: hostPattern });
-  let tabId: number;
-  if (existing[0]?.id) {
-    tabId = existing[0].id;
-    await chrome.tabs.update(tabId, { url, active: false });
-  } else {
-    const created = await chrome.tabs.create({ url, active: false });
+/**
+ * The tab for a job from the Mac app: XRep's own tab when it has one, else a new tab in XRep's own
+ * window, else a new background tab. It used to take the first x.com tab found, which could be the
+ * owner's, and navigate their page away (Dec 17 2026).
+ */
+export async function openOrUpdateTargetTab(url: string): Promise<number> {
+  const stats = await getStoredStats().catch(() => undefined);
+  let tabId: number | undefined;
+  if (stats?.managedTabId !== undefined) {
+    const tab = await chrome.tabs.get(stats.managedTabId).catch(() => undefined);
+    const inOwnWindow = !chrome.windows || tab?.windowId === stats.managedWindowId;
+    if (tab?.id !== undefined && inOwnWindow) {
+      await navigateAutomationTab(tab.id, url);
+      tabId = tab.id;
+    }
+  }
+  if (tabId === undefined) {
+    const inXRepWindow = stats?.managedWindowId !== undefined
+      ? await chrome.windows?.get(stats.managedWindowId).then(() => true).catch(() => false)
+      : false;
+    const created = await chrome.tabs.create(
+      inXRepWindow ? { url, active: true, windowId: stats!.managedWindowId } : { url, active: false },
+    );
     if (!created.id) throw new Error(`Failed to open tab for ${url}`);
     tabId = created.id;
   }

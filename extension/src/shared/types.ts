@@ -312,7 +312,9 @@ export type ContentMessage =
   | { type: 'LI_PUBLISH_COMMENT'; commentText: string; dryRun: boolean }
   | { type: 'LI_SCAN_FEED' }
   /** Whether the page is drawn ('visible') or hidden behind other windows / minimized. */
-  | { type: 'PAGE_VISIBILITY' };
+  | { type: 'PAGE_VISIBILITY' }
+  /** XRep is about to move its own tab: no "Leave site?" dialog for a composer it left text in. */
+  | { type: 'ALLOW_LEAVE' };
 
 export interface DesktopJob {
   id: string;

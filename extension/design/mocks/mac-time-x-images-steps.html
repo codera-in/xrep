@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Time picker, X images, two-step mock</title>
+<style>
+  :root { --bg:#1e1e1e; --panel:#262626; --card:#2b2b2b; --line:#3a3a3a; --text:#e8e8e8; --muted:#9a9a9a; --accent:#0a84ff; --green:#30d158; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:#141414; color:var(--text); font:13px -apple-system,BlinkMacSystemFont,"SF Pro Text",sans-serif; padding:24px 16px; }
+  h1 { font-size:18px; margin:0 0 4px; } .sub { color:var(--muted); margin:0 0 20px; }
+  h2 { font-size:15px; margin:34px 0 10px; border-top:1px solid #333; padding-top:18px; }
+  .grid { display:grid; grid-template-columns:1fr 1fr; gap:20px; }
+  .grid3 { display:grid; grid-template-columns:repeat(3,1fr); gap:14px; }
+  @media (max-width:900px) { .grid, .grid3 { grid-template-columns:1fr; } }
+  .label { font-size:12px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:var(--muted); margin-bottom:8px; }
+  .win { background:var(--bg); border:1px solid var(--line); border-radius:10px; padding:12px; }
+  .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-top:8px; }
+  .chip { border:1px solid #555; border-radius:10px; padding:1px 8px; font-size:11px; color:#ccc; }
+  .chip.on { background:var(--accent); border-color:var(--accent); color:#fff; }
+  .btn { background:#3a3a3a; border-radius:6px; padding:3px 10px; font-size:12px; display:inline-block; }
+  .btn.pri { background:var(--accent); color:#fff; }
+  .btn.dis { opacity:.45; }
+  .link { color:var(--accent); font-size:12px; }
+  .cap { color:var(--muted); font-size:11px; margin-top:8px; }
+  .small { color:var(--muted); font-size:11px; margin-top:8px; line-height:1.5; }
+  .pop { background:#3b3b3b; border:1px solid #555; border-radius:12px; padding:12px; width:290px; }
+  .pop.bad { width:250px; display:flex; gap:10px; align-items:center; }
+  .vert { writing-mode:vertical-rl; color:#ccc; font-size:11px; }
+  .cal { width:120px; height:110px; background:#555; border-radius:4px; opacity:.8; }
+  .clock { width:100px; height:100px; border-radius:50%; background:#eee; }
+  .field { display:inline-flex; align-items:center; gap:6px; background:#1a1a1a; border:1px solid #555; border-radius:6px; padding:4px 8px; font-size:12px; }
+  .seg { display:flex; background:#333; border-radius:6px; padding:2px; font-size:12px; flex-wrap:wrap; }
+  .seg span { padding:3px 9px; border-radius:5px; color:#ccc; }
+  .seg span.on { background:#5a5a5a; color:#fff; }
+  .card { background:var(--card); border-radius:8px; padding:10px; }
+  .txt { color:#ccc; font-size:12px; line-height:1.45; }
+  .xbadge { background:#000; color:#fff; border:1px solid #444; border-radius:8px; padding:0 7px; font-size:11px; }
+  .wide { height:130px; border-radius:8px; border:1px solid #444; background:linear-gradient(160deg,#f3ead6,#d9c9a8); position:relative; overflow:hidden; margin-top:8px; }
+  .wide .bub { position:absolute; top:12px; right:14px; width:46%; background:#fff; color:#111; border:2px solid #111; border-radius:10px; font:800 10px/1.25 -apple-system,sans-serif; text-align:center; padding:5px; }
+  .wide .p { position:absolute; bottom:0; left:40px; width:90px; height:100px; background:#1f3352; border-radius:45px 45px 0 0; }
+  .steps { display:flex; gap:6px; font-size:11px; margin-bottom:8px; }
+  .steps span { border:1px solid #555; color:var(--muted); border-radius:10px; padding:0 8px; }
+  .steps span.done { border-color:var(--green); color:var(--green); }
+  .steps span.now { border-color:var(--accent); color:var(--accent); }
+  .ph { height:150px; border-radius:8px; border:1px dashed #555; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6px; color:#ccc; font-size:12px; }
+  .spin { width:18px; height:18px; border:2px solid #666; border-top-color:#fff; border-radius:50%; }
+  .f { margin-bottom:7px; } .f label { display:block; color:var(--muted); font-size:11px; margin-bottom:2px; }
+  .f .in { background:#1a1a1a; border:1px solid var(--line); border-radius:6px; padding:5px 7px; color:#ddd; font-size:12px; }
+  .mini { height:150px; border-radius:8px; border:1px solid #444; background:linear-gradient(160deg,#f3ead6,#d9c9a8); }
+  .note { background:#202020; border-left:3px solid var(--green); padding:10px 12px; margin-top:24px; line-height:1.55; color:#ccc; }
+  .note li { margin-bottom:4px; }
+</style>
+</head>
+<body>
+<h1>Time picker · images on X · prompt first, image second</h1>
+<p class="sub">Mock for approval: three changes in Review &amp; Send and Write.</p>
+
+<h2>1 · Post at (Write plan card)</h2>
+<div class="grid">
+  <div>
+    <div class="label">Before</div>
+    <div class="win">
+      <div class="pop bad"><span class="vert">Post at</span><div class="cal"></div><div class="clock"></div></div>
+      <div class="row"><span class="btn">Cancel</span><span class="btn">Save time</span></div>
+    </div>
+    <p class="small">A tiny calendar plus an analog clock; "Post at" wraps one letter per line. Hard to set 9:30.</p>
+  </div>
+  <div>
+    <div class="label">After</div>
+    <div class="win">
+      <div class="pop">
+        <div style="color:var(--muted);font-size:11px;margin-bottom:6px">Day</div>
+        <div class="row" style="margin-top:0"><span class="chip">Today</span><span class="chip on">Tomorrow</span><span class="chip">Mon 21</span><span class="chip">Tue 22</span><span class="field">📅 19/12/2026</span></div>
+        <div style="color:var(--muted);font-size:11px;margin:10px 0 6px">Time</div>
+        <div class="row" style="margin-top:0"><span class="chip on">9:30 AM</span><span class="chip">1:00 PM</span><span class="chip">8:00 PM</span><span class="field">10:00 AM ⇅</span></div>
+        <div class="cap">Chips: your post times. The field takes any time, typed.</div>
+        <div class="row"><span class="link">Pick a time for me</span><span style="margin-left:auto" class="btn">Cancel</span><span class="btn pri">Save · Sat 19 Dec, 9:30 AM</span></div>
+      </div>
+    </div>
+    <p class="small">Quick chips for the usual days and your post times; a typed date and time field for anything else. The same control in Review &amp; Send.</p>
+  </div>
+</div>
+
+<h2>2 · Images on X posts</h2>
+<div class="grid">
+  <div>
+    <div class="label">Before</div>
+    <div class="win">
+      <div class="row" style="margin-top:0"><span class="xbadge">X · Personal</span><span class="chip">Breakdown / Thread</span></div>
+      <div class="txt" style="margin-top:8px">Most teams drop new claude/gpt versions in like it's essential, but most apps haven't changed in months…</div>
+      <div class="cap">No Add image on X drafts. LinkedIn only.</div>
+    </div>
+  </div>
+  <div>
+    <div class="label">After</div>
+    <div class="win">
+      <div class="row" style="margin-top:0"><span class="xbadge">X · Personal</span><span class="chip">Breakdown / Thread</span><span class="btn" style="margin-left:auto">🖼 Add image</span></div>
+      <div class="txt" style="margin-top:8px">Most teams drop new claude/gpt versions in like it's essential, but most apps haven't changed in months…</div>
+      <div class="wide"><div class="bub">EVERY VERSION BUMP IS MAKE-WORK.</div><div class="p"></div></div>
+      <div class="row"><div class="seg"><span>Quote card · free</span><span>Illustration · $0.003</span><span>Illustration + quote · $0.04</span><span class="on">Comic with me · $0.04</span></div></div>
+      <div class="cap">Same four looks, versions and Another… as LinkedIn. X images are wide (16:9, 1200×675) so the feed shows them uncropped.</div>
+    </div>
+    <p class="small">Goes out through Zernio with the post. X drafts sent by Chrome (no Zernio key) can't carry an image: Add image is hidden there.</p>
+  </div>
+</div>
+
+<h2>3 · Making an image: prompt first, then the image</h2>
+<p class="small" style="margin-top:0">Today "Add image", switching look and "Another…" behave differently, and one spinner covers both the prompt and the drawing. After: every new image goes through the same two steps, shown in place of the image.</p>
+<div class="grid3">
+  <div class="win">
+    <div class="steps"><span class="now">1 Prompt</span><span>2 Image</span></div>
+    <div class="ph"><div class="spin"></div>Writing the prompt…<span style="color:var(--muted);font-size:11px">Claude · a few seconds · nothing drawn yet</span></div>
+  </div>
+  <div class="win">
+    <div class="steps"><span class="done">1 Prompt ✓</span><span class="now">2 Image</span></div>
+    <div class="f"><label>Scene</label><div class="in">The person at a desk, a pile of version-bump tickets, one marked "make-work"</div></div>
+    <div class="f"><label>Speech bubble</label><div class="in">Every version bump is make-work.</div></div>
+    <div class="f"><label>Outfit</label><div class="in">a navy hoodie</div></div>
+    <div class="row"><span class="link">▸ Full prompt</span><span class="btn" style="margin-left:auto">Cancel</span><span class="btn pri">Draw image · $0.04</span></div>
+  </div>
+  <div class="win">
+    <div class="steps"><span class="done">1 Prompt ✓</span><span class="now">2 Image</span></div>
+    <div class="ph"><div class="spin"></div>Drawing your comic…<span style="color:var(--muted);font-size:11px">fal · 10–30 seconds · $0.04</span></div>
+  </div>
+</div>
+<p class="small">Then the image appears with its versions strip. Cancel at step 2 costs nothing (the prompt is one short Claude call). Switching to a look you already made still reuses that image for free, with no steps.</p>
+
+<div class="note">
+  <b>What changes</b>
+  <ul>
+    <li><b>Post at:</b> the calendar + clock popover becomes day chips, post-time chips, and a typed date/time field. Same in Write and Review &amp; Send.</li>
+    <li><b>X images:</b> Add image, the four looks, versions and Another… on X drafts that go through Zernio; wide 16:9 format. Zernio's docs don't say whether an image adds to the $0.015 per X post; I'll check the balance after the first one and show it on the card.</li>
+    <li><b>Two steps everywhere:</b> Add image, switching to a new look, and Another… all show "1 Prompt" then "2 Image"; the button that spends money always says "Draw image · price".</li>
+    <li>Unchanged: versions strip, prices on the looks, Remove image, read-only once scheduled.</li>
+  </ul>
+</div>
+</body>
+</html>

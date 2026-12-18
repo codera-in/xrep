@@ -71,10 +71,147 @@ struct PostImageTests {
         await store.makePostImage(draft.id, style: .illustrationQuote, newIdea: true)
         #expect(store.drafts[0].imageIdea == "idea 2 (new)")
         #expect(store.drafts[0].imageFile != firstFile)
-        #expect(!FileManager.default.fileExists(atPath: store.imagesDir.appendingPathComponent(firstFile ?? "x").path))
+        // The earlier image is kept as a version, not deleted.
+        #expect(FileManager.default.fileExists(atPath: store.imagesDir.appendingPathComponent(firstFile ?? "x").path))
     }
 
-    @Test("Without a fal key an illustration is refused with a clear message; X drafts get no image")
+    @Test("Versions: old images are kept, reused for free, capped at 6, and pruned once scheduled")
+    func versions() async throws {
+        let (store, fake, tmp, draft) = makeStore()
+        defer { try? FileManager.default.removeItem(at: tmp) }
+        await store.makePostImage(draft.id, style: .quote)
+        let first = try #require(store.drafts[0].imageFile)
+        await store.makePostImage(draft.id, style: .quote, newIdea: true)
+        #expect(store.imageVersions(store.drafts[0]).count == 2)
+
+        // Using the first one again: free, and it becomes the image that goes out.
+        store.useImageVersion(draft.id, file: first)
+        #expect(store.drafts[0].imageFile == first)
+        #expect(store.drafts[0].imageIdea == "idea 1")
+
+        // An edited brief is drawn exactly as given.
+        await store.makePostImage(draft.id, style: .quote, brief: ImageBrief(quote: "My own line", idea: "my scene"))
+        #expect(store.drafts[0].imageQuote == "My own line")
+        #expect(store.drafts[0].imageIdea == "my scene")
+
+        // Switching to a look already made reuses it: no new image, no Claude call.
+        let illustrationPNG = try tinyPNG()
+        fake.reply("POST /fal-ai/flux/schnell", #"{"images":[{"url":"https://v3.fal.media/files/b.png"}]}"#)
+        fake.replyData("GET /files/b.png", illustrationPNG)
+        await store.makePostImage(draft.id, style: .illustration)
+        let falCalls = fake.requests.count
+        await store.makePostImage(draft.id, style: .quote)
+        #expect(store.drafts[0].imageQuote == "My own line")
+        await store.makePostImage(draft.id, style: .illustration)
+        #expect(fake.requests.count == falCalls)
+        #expect(store.drafts[0].imageStyle == .illustration)
+
+        // Capped: the oldest unused one is deleted from disk.
+        for _ in 0..<4 { await store.makePostImage(draft.id, style: .quote, newIdea: true) }
+        let versions = store.imageVersions(store.drafts[0])
+        #expect(versions.count == AppStateStore.imageVersionLimit)
+        #expect(!versions.contains { $0.file == first })
+        #expect(!FileManager.default.fileExists(atPath: store.imagesDir.appendingPathComponent(first).path))
+
+        // Scheduled: only the image that went out stays.
+        let kept = try #require(store.drafts[0].imageFile)
+        let dropped = versions.map(\.file).filter { $0 != kept }
+        store.pruneImageVersions(draft.id)
+        #expect(store.imageVersions(store.drafts[0]).map(\.file) == [kept])
+        #expect(dropped.allSatisfy { !FileManager.default.fileExists(atPath: store.imagesDir.appendingPathComponent($0).path) })
+    }
+
+    @Test("Two steps: Claude writes the prompt and nothing is drawn until Draw image; a look already made skips the steps")
+    func twoSteps() async throws {
+        let (store, fake, tmp, draft) = makeStore()
+        defer { try? FileManager.default.removeItem(at: tmp) }
+        await store.startImage(draft.id, style: .illustration)
+        guard case .editing(let style, let brief) = try #require(store.imageSteps[draft.id]) else {
+            Issue.record("expected the editor step"); return
+        }
+        #expect(style == .illustration)
+        #expect(store.drafts[0].imageFile == nil)
+        #expect(fake.requests.isEmpty)  // step 1 never calls fal
+
+        // Cancel: nothing drawn, nothing spent.
+        store.cancelImageStep(draft.id)
+        #expect(store.imageSteps[draft.id] == nil)
+        #expect((store.usage.falUsdToday ?? 0) == 0)
+
+        // Draw: the edited prompt is what gets drawn.
+        fake.reply("POST /fal-ai/flux/schnell", #"{"images":[{"url":"https://v3.fal.media/files/c.png"}]}"#)
+        fake.replyData("GET /files/c.png", try tinyPNG())
+        let edited = ImageBrief(quote: brief.quote, idea: "a calendar with one circled day")
+        await store.drawImage(draft.id, style: .illustration, brief: edited)
+        #expect(store.drafts[0].imageIdea == "a calendar with one circled day")
+        let body = try #require(JSONSerialization.jsonObject(with: fake.requests.first?.httpBody ?? Data()) as? [String: Any])
+        #expect((body["prompt"] as? String)?.hasPrefix("a calendar with one circled day") == true)
+
+        // Quote card, then back to Illustration: the earlier image, with no steps.
+        await store.startImage(draft.id, style: .quote)
+        guard case .editing(.quote, let q) = try #require(store.imageSteps[draft.id]) else { Issue.record("expected editor"); return }
+        await store.drawImage(draft.id, style: .quote, brief: q)
+        await store.startImage(draft.id, style: .illustration)
+        #expect(store.imageSteps[draft.id] == nil)
+        #expect(store.drafts[0].imageStyle == .illustration)
+        // Another… always writes a new prompt, even for the current look.
+        await store.startImage(draft.id, style: .illustration, another: true)
+        #expect(store.imageSteps[draft.id] != nil)
+    }
+
+    @Test("X drafts get images when they go through Zernio (wide 16:9), never when Chrome sends them")
+    func xImages() async throws {
+        let (store, _, tmp, _) = makeStore()
+        defer { try? FileManager.default.removeItem(at: tmp) }
+        let xAccount = SocialAccountProfile(platform: .x, kind: .personal, label: "X · Personal", targetHandleOrUrl: "me")
+        store.accounts.append(xAccount)
+        let x = QueuedPostDraft(accountId: xAccount.id, platform: .x, format: .question, title: "t", postText: "hi", sourceSummary: "")
+        store.drafts.append(x)
+        #expect(!store.canHaveImage(x))  // no X Zernio key: Chrome posts it, no image
+        await store.makePostImage(x.id, style: .quote)
+        #expect(store.drafts[1].imageFile == nil)
+
+        store.secrets.set(AppStateStore.zernioKeyName, "sk_x")
+        #expect(store.canHaveImage(x))
+        await store.makePostImage(x.id, style: .quote)
+        let img = try #require(store.postImage(store.drafts[1]))
+        let rep = try #require(img.representations.first)
+        #expect(rep.pixelsWide == 1600 && rep.pixelsHigh == 900)
+    }
+
+    @Test("A head drawn high moves the comic picture down so the bubble never covers the face")
+    func bubbleClearsFace() {
+        let inner = PostImageCanvas(style: .comic, quote: "x", footer: "", picture: nil).inner
+        let quote = "*Forty parents* read one child's marks. School forgot to ask the *one* who can say yes."
+        let width = inner.width * 0.62
+        // The Dec 18 image: face (Vision box, origin bottom-left) in the upper half, centred.
+        let high = CGRect(x: 0.4, y: 0.62, width: 0.2, height: 0.16)
+        let drop = PostImageCanvas.pictureDrop(face: high, bubbleWidth: width, quote: quote, format: .portrait, inner: inner)
+        #expect(drop > 0)
+        let headTop = (1 - (high.maxY + high.height * 0.5)) * inner.height + drop
+        let bubbleBottom = 30 + PostImageCanvas.bubbleHeight(quote, width: width, format: .portrait) + 40
+        #expect(bubbleBottom <= headTop + 0.5)
+        // Head low, as the prompt asks: the picture stays put.
+        let low = CGRect(x: 0.4, y: 0.3, width: 0.2, height: 0.16)
+        #expect(PostImageCanvas.pictureDrop(face: low, bubbleWidth: width, quote: quote, format: .portrait, inner: inner) == 0)
+        // Never more than the cap, however high the head.
+        let top = CGRect(x: 0.4, y: 0.84, width: 0.2, height: 0.16)
+        #expect(PostImageCanvas.pictureDrop(face: top, bubbleWidth: width, quote: quote, format: .portrait, inner: inner)
+                <= inner.height * PostImageCanvas.maxDropShare)
+    }
+
+    @Test("The prompt preview is exactly what the comic model gets, with the edited outfit")
+    func promptPreview() {
+        let (store, _, tmp, draft) = makeStore()
+        defer { try? FileManager.default.removeItem(at: tmp) }
+        let brief = ImageBrief(quote: "q", idea: "a lawyer at a desk", reaction: .sceptical, outfit: "black lawyer's coat")
+        let preview = store.imagePromptPreview(draft.id, style: .comic, brief: brief)
+        #expect(preview.hasPrefix(FalClient.comicPrompt("a lawyer at a desk", reaction: .sceptical, outfit: "black lawyer's coat")))
+        #expect(preview.contains("they wear black lawyer's coat"))
+        #expect(store.imagePromptPreview(draft.id, style: .illustration, brief: brief) == FalClient.prompt("a lawyer at a desk"))
+    }
+
+    @Test("Without a fal key an illustration is refused with a clear message; X drafts without Zernio get no image")
     func refusals() async {
         let (store, fake, tmp, draft) = makeStore(falKey: false)
         defer { try? FileManager.default.removeItem(at: tmp) }

@@ -52,6 +52,13 @@ public final class AppStateStore: ObservableObject {
     @Published public var reviewTab: ReviewTab = .toReview
     /// Why Zernio refused a draft, shown on its card until it is scheduled.
     @Published public var scheduleErrors: [String: String] = [:]
+    /// Drafts whose "Pick a time for me" is asking Zernio, and where each picked time came from.
+    @Published public var pickingTime: Set<String> = []
+    /// A new image in progress per draft: writing its prompt, then waiting for Draw image.
+    @Published public var imageSteps: [String: ImageStep] = [:]
+    @Published public var pickTimeNotes: [String: String] = [:]
+    /// Zernio's best-time cells per account, with when they were fetched.
+    var bestTimeCache: [String: (at: Date, slots: [BestTimeSlot])] = [:]
     /// Drafts whose Zernio request is on the wire; a second Schedule click waits for the first.
     var zernioInFlight: Set<String> = []
     /// When the app started: the watchdog's "last heard" before the first poll.

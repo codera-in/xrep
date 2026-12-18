@@ -136,6 +136,25 @@ public struct ZernioClient: Sendable {
         return all
     }
 
+    /// Zernio's engagement by weekday and UTC hour for the account's published posts (LinkedIn only:
+    /// X analytics are not fetched, to save cost).
+    public func bestTimes(platform: SocialPlatform, accountId: String?) async throws -> [BestTimeSlot] {
+        var comps = URLComponents(url: Self.baseURL.appendingPathComponent("analytics/best-time"), resolvingAgainstBaseURL: false)!
+        comps.queryItems = [URLQueryItem(name: "platform", value: Self.zernioPlatform(platform))]
+            + (accountId.map { [URLQueryItem(name: "accountId", value: $0)] } ?? [])
+        return Self.parseBestTimes(try await send("GET", comps.url!))
+    }
+
+    static func parseBestTimes(_ obj: [String: Any]) -> [BestTimeSlot] {
+        ((obj["slots"] as? [[String: Any]]) ?? []).compactMap { s in
+            guard let day = (s["day_of_week"] as? NSNumber)?.intValue, (0...6).contains(day),
+                  let hour = (s["hour"] as? NSNumber)?.intValue, (0...23).contains(hour) else { return nil }
+            return BestTimeSlot(dayOfWeek: day, hour: hour,
+                                avgEngagement: (s["avg_engagement"] as? NSNumber)?.doubleValue ?? 0,
+                                postCount: (s["post_count"] as? NSNumber)?.intValue ?? 0)
+        }
+    }
+
     /// The company pages a LinkedIn connection can post as.
     public func organizations(accountId: String, via: String) async throws -> [ZernioAccount] {
         let obj = try await send("GET", Self.baseURL.appendingPathComponent("accounts/\(accountId)/linkedin-organizations"))

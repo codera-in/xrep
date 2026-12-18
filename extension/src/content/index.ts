@@ -9,6 +9,7 @@ import {
 import { publishLinkedInComment, publishLinkedInPost, scanLinkedInFeed } from './linkedin';
 import { scrapeFollowerCount, scrapeFollowersList, scrapeMentions, scrapeTweets } from './scraper';
 import { detectPlatform, setAutomationBusy, startReplyDrafter } from './replyDrafter';
+import { allowLeave } from './allowLeave';
 
 // A page script left over from a copy of XRep that was since reloaded or updated has no
 // chrome.runtime. It does nothing then; reloading the tab brings in the current copy.
@@ -21,6 +22,11 @@ if (drafterPlatform && extensionAlive) startReplyDrafter(drafterPlatform);
 if (extensionAlive) chrome.runtime.onMessage.addListener((message: ContentMessage, _sender, sendResponse) => {
   if (message.type === 'PAGE_VISIBILITY') {
     sendResponse({ visibility: document.visibilityState });
+    return false;
+  }
+  if (message.type === 'ALLOW_LEAVE') {
+    allowLeave();
+    sendResponse({ ok: true });
     return false;
   }
   // Every message here comes from automation; keep the drafter out of the box meanwhile.

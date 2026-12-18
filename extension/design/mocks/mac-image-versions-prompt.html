@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Image versions and prompt mock</title>
+<style>
+  :root { --bg:#1e1e1e; --panel:#262626; --card:#2b2b2b; --line:#3a3a3a; --text:#e8e8e8; --muted:#9a9a9a; --accent:#0a84ff; --green:#30d158; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:#141414; color:var(--text); font:13px -apple-system,BlinkMacSystemFont,"SF Pro Text",sans-serif; padding:24px 16px; }
+  h1 { font-size:18px; margin:0 0 4px; } .sub { color:var(--muted); margin:0 0 20px; }
+  h2 { font-size:14px; margin:28px 0 10px; }
+  .grid { display:grid; grid-template-columns:1fr 1fr; gap:20px; }
+  @media (max-width:900px) { .grid { grid-template-columns:1fr; } }
+  .label { font-size:12px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:var(--muted); margin-bottom:8px; }
+  .win { background:var(--bg); border:1px solid var(--line); border-radius:10px; padding:12px; }
+  .img { width:200px; height:250px; border-radius:8px; border:1px solid #444; background:linear-gradient(160deg,#f3ead6,#d9c9a8); position:relative; overflow:hidden; }
+  .img .bub { position:absolute; top:10px; left:50%; transform:translateX(-50%); width:80%; background:#fff; color:#111; border:2px solid #111; border-radius:10px; font:800 10px/1.25 -apple-system,sans-serif; text-align:center; padding:5px; text-transform:uppercase; }
+  .img .bub b { color:#d33; }
+  .img .face { position:absolute; bottom:0; left:50%; transform:translateX(-50%); width:110px; height:150px; background:#1f3352; border-radius:55px 55px 0 0; }
+  .img .face::before { content:""; position:absolute; top:-40px; left:30px; width:50px; height:58px; border-radius:50%; background:#c98b5e; }
+  .img.v2 { background:linear-gradient(160deg,#dfe9f3,#b9cde0); }
+  .img.v3 { background:linear-gradient(160deg,#efe1e1,#d8b7b7); }
+  .row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-top:8px; }
+  .seg { display:flex; background:#333; border-radius:6px; padding:2px; font-size:12px; flex-wrap:wrap; }
+  .seg span { padding:3px 10px; border-radius:5px; color:#ccc; }
+  .seg span.on { background:#5a5a5a; color:#fff; }
+  .btn { background:#3a3a3a; border-radius:6px; padding:3px 10px; font-size:12px; display:inline-block; }
+  .btn.pri { background:var(--accent); color:#fff; }
+  .link { color:var(--accent); font-size:12px; }
+  .cost { color:var(--muted); font-size:11px; margin-left:auto; }
+  .cap { color:var(--muted); font-size:11px; margin-top:8px; }
+  .char { display:flex; gap:6px; align-items:center; color:var(--muted); font-size:11px; margin-top:8px; }
+  .char i { width:18px; height:18px; border-radius:50%; background:#c98b5e; display:inline-block; }
+  .strip { display:flex; gap:8px; margin-top:8px; align-items:flex-end; flex-wrap:wrap; }
+  .th { width:46px; height:58px; border-radius:5px; border:2px solid transparent; position:relative; }
+  .th.on { border-color:var(--accent); }
+  .th small { position:absolute; bottom:-15px; left:0; right:0; text-align:center; font-size:10px; color:var(--muted); }
+  .th.a { background:linear-gradient(160deg,#f3ead6,#d9c9a8); }
+  .th.b { background:linear-gradient(160deg,#dfe9f3,#b9cde0); }
+  .th.c { background:linear-gradient(160deg,#efe1e1,#d8b7b7); }
+  .stripcap { color:var(--muted); font-size:11px; margin-top:20px; }
+  .panel { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:10px; margin-top:10px; max-width:460px; }
+  .panel .t { font-weight:600; margin-bottom:8px; }
+  .f { margin-bottom:8px; }
+  .f label { display:block; color:var(--muted); font-size:11px; margin-bottom:3px; }
+  .f .in { background:#1a1a1a; border:1px solid var(--line); border-radius:6px; padding:6px 8px; color:#ddd; font-size:12px; line-height:1.4; }
+  .f .in.edit { border-color:var(--accent); }
+  .f .hint { color:var(--muted); font-size:10px; margin-top:2px; }
+  .full { background:#1a1a1a; border:1px dashed #444; border-radius:6px; padding:8px; color:#8a8a8a; font:11px/1.45 ui-monospace,Menlo,monospace; margin-top:6px; }
+  .note { background:#202020; border-left:3px solid var(--green); padding:10px 12px; margin-top:24px; line-height:1.55; color:#ccc; }
+  .note li { margin-bottom:4px; }
+  .small { color:var(--muted); font-size:11px; margin-top:8px; }
+</style>
+</head>
+<body>
+<h1>Draft image: keep old versions, edit what gets drawn</h1>
+<p class="sub">Mock for approval. Review &amp; Send / Write → a LinkedIn draft with a Comic image. Left is today, right is the proposal.</p>
+
+<div class="grid">
+  <div>
+    <div class="label">Before</div>
+    <div class="win">
+      <div class="img"><div class="bub"><b>30 review rounds.</b> Still found bugs round 31. Worth it.</div><div class="face"></div></div>
+      <div class="char"><i></i>Drawn as your character</div>
+      <div class="row"><div class="seg"><span>Quote card</span><span>Illustration</span><span>Illustration + quote</span><span class="on">Comic with me</span></div></div>
+      <div class="row"><span class="btn">↻ Another</span><span class="link">Remove image</span><span class="cost">~$0.040 per image</span></div>
+      <div class="cap">Picture: The person at a desk, surrounded by stacked papers labeled with different review concerns…</div>
+    </div>
+    <p class="small">"Another" picks a new idea and quote straight away and replaces the image. The old one is gone, even if it was better. You can't change what gets drawn.</p>
+  </div>
+
+  <div>
+    <div class="label">After</div>
+    <div class="win">
+      <div class="img v3"><div class="bub"><b>Round 31.</b> Still finding bugs. Still shipping.</div><div class="face"></div></div>
+      <div class="strip">
+        <div class="th a"><small>1</small></div>
+        <div class="th b"><small>2</small></div>
+        <div class="th c on"><small>3 · using</small></div>
+      </div>
+      <div class="stripcap">Versions · click one to use it</div>
+      <div class="char"><i></i>Drawn as your character</div>
+      <div class="row"><div class="seg"><span>Quote card</span><span>Illustration</span><span>Illustration + quote</span><span class="on">Comic with me</span></div></div>
+      <div class="row"><span class="btn">↻ Another…</span><span class="link">Remove image</span><span class="cost">~$0.040 per image</span></div>
+      <div class="cap">Picture: The person at a desk, surrounded by stacked papers labeled UX, database, cost, edge cases…</div>
+    </div>
+    <p class="small">Every image you make for this draft stays as a thumbnail. The one with the blue border is the one that gets posted.</p>
+  </div>
+</div>
+
+<h2>After: clicking "↻ Another…"</h2>
+<div class="win" style="max-width:520px">
+  <div class="panel" style="margin-top:0">
+    <div class="t">Next image</div>
+    <div class="f"><label>Scene</label>
+      <div class="in edit">The person at a desk, surrounded by stacked papers labeled UX, database, cost, edge cases, thumbs up, tired but satisfied</div>
+      <div class="hint">Pre-filled with a new idea. Change it or leave it.</div></div>
+    <div class="f"><label>Speech bubble</label>
+      <div class="in">Round 31. Still finding bugs. Still shipping.</div>
+      <div class="hint">Max ~12 words so it fits in the bubble.</div></div>
+    <div class="f"><label>Outfit</label>
+      <div class="in">a navy hoodie</div>
+      <div class="hint">Filled from the post's role (lawyer's coat, doctor's coat…). Your face always stays the same.</div></div>
+    <div class="row" style="margin-top:4px"><span class="link">▸ Show full prompt</span><span style="margin-left:auto" class="btn">Cancel</span><span class="btn pri">Generate · $0.04</span></div>
+    <div class="full">Use the person in the reference photo. Keep their face, hair and skin tone exactly. Change ONLY their clothes: they wear a navy hoodie. Bold comic style, cream background, speech bubble at the top reading "Round 31. Still finding bugs. Still shipping." Scene: The person at a desk…</div>
+    <div class="hint" style="color:var(--muted);font-size:10px;margin-top:4px">Read-only. The fixed part keeps your face and the comic style consistent.</div>
+  </div>
+</div>
+<p class="small">For Quote card (free, made on the Mac) only the quote field shows. For Illustration, Scene and quote; no outfit.</p>
+
+<div class="note">
+  <b>What changes</b>
+  <ul>
+    <li><b>Versions kept:</b> each image made for a draft is saved; the thumbnail strip shows when there are 2 or more. Click to switch, free. Up to 6 per draft; the oldest unused one drops after that.</li>
+    <li><b>Cleanup:</b> once the draft is scheduled, versions not used are deleted from disk.</li>
+    <li><b>"Another…" opens the fields first</b>, pre-filled with a new idea. Generate is one click if you're happy; nothing is charged until you press it.</li>
+    <li><b>Switching look</b> (Quote card / Illustration / Comic) works as today and also adds a version, so switching back doesn't cost a new image.</li>
+    <li>Unchanged: the look picker, Remove image, cost line, character line, read-only once scheduled.</li>
+  </ul>
+</div>
+</body>
+</html>

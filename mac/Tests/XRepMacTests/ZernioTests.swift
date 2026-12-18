@@ -362,6 +362,70 @@ struct ZernioTests {
         #expect(Set(ten.map { cal.startOfDay(for: $0) }).count == 10)
     }
 
+    @Test("Best slot: highest engagement in the next week, trusted cells only, free times only, Monday = 0 in UTC")
+    func bestSlot() throws {
+        var utc = Calendar(identifier: .gregorian)
+        utc.timeZone = TimeZone(identifier: "UTC")!
+        // Thu 17 Dec 2026, 12:00 UTC.
+        let now = try #require(utc.date(from: DateComponents(year: 2026, month: 12, day: 17, hour: 12)))
+        let slots = [
+            BestTimeSlot(dayOfWeek: 0, hour: 4, avgEngagement: 40, postCount: 5),   // Mon 04:00 UTC
+            BestTimeSlot(dayOfWeek: 4, hour: 4, avgEngagement: 90, postCount: 1),   // Fri: one post, not trusted
+            BestTimeSlot(dayOfWeek: 1, hour: 10, avgEngagement: 25, postCount: 3),  // Tue
+        ]
+        let best = try #require(AppStateStore.bestSlot(slots, after: now, taken: []))
+        #expect(best.at == utc.date(from: DateComponents(year: 2026, month: 12, day: 21, hour: 4)))  // Monday
+        #expect(utc.component(.weekday, from: best.at) == 2)
+        // Monday taken: the next best, Tuesday.
+        let taken: Set<Int> = [Int(best.at.timeIntervalSince1970 / 60)]
+        #expect(AppStateStore.bestSlot(slots, after: now, taken: taken)?.slot.dayOfWeek == 1)
+        // Nothing trusted: nil, so the caller uses the post times.
+        #expect(AppStateStore.bestSlot([slots[1]], after: now, taken: []) == nil)
+        #expect(ZernioClient.parseBestTimes(["slots": [["day_of_week": 2, "hour": 9, "avg_engagement": 12.5, "post_count": 4], ["hour": 3]]])
+                == [BestTimeSlot(dayOfWeek: 2, hour: 9, avgEngagement: 12.5, postCount: 4)])
+    }
+
+    @Test("Pick a time asks Zernio for a LinkedIn draft, falls back to the post times, and says which")
+    func pickTime() async throws {
+        let (store, fake, tmp) = makeStore(linkedInKey: true)
+        defer { try? FileManager.default.removeItem(at: tmp) }
+        let page = companyPage(store, linked: "z-page")
+        let draft = QueuedPostDraft(accountId: page.id, platform: .linkedin, format: .question, title: "t", postText: "p", sourceSummary: "s")
+        store.drafts.append(draft)
+
+        fake.reply("GET /api/v1/analytics/best-time", #"{"slots":[{"day_of_week":2,"hour":4,"avg_engagement":31.6,"post_count":6}]}"#)
+        await store.pickTime(draft.id)
+        let req = try #require(fake.requests.first { $0.url?.path == "/api/v1/analytics/best-time" })
+        #expect(req.url?.query?.contains("accountId=z-page") == true)
+        #expect(req.url?.query?.contains("platform=linkedin") == true)
+        var utc = Calendar(identifier: .gregorian)
+        utc.timeZone = TimeZone(identifier: "UTC")!
+        let at = try #require(store.drafts[0].scheduledFor)
+        #expect(utc.component(.weekday, from: at) == 4 && utc.component(.hour, from: at) == 4)  // Wednesday 04:00 UTC
+        #expect(store.pickTimeNotes[draft.id] == "Zernio best time: avg 32 engagement over 6 posts")
+
+        // Asked again within the hour: the cached answer, no second call.
+        let calls = fake.requests.count
+        await store.pickTime(draft.id)
+        #expect(fake.requests.count == calls)
+
+        // No data: the account's post time, and the card says why.
+        store.bestTimeCache = [:]
+        fake.reply("GET /api/v1/analytics/best-time", #"{"slots":[]}"#)
+        await store.pickTime(draft.id)
+        #expect(store.pickTimeNotes[draft.id] == "Your post time · Zernio has too little engagement data yet")
+        let fallback = try #require(store.drafts[0].scheduledFor)
+        #expect(Calendar.current.component(.minute, from: fallback) == 30)  // 09:30 default
+
+        // X: never asks Zernio's analytics.
+        let x = QueuedPostDraft(accountId: "x-acc", platform: .x, format: .question, title: "t", postText: "p", sourceSummary: "s")
+        store.drafts.append(x)
+        let before = fake.requests.count
+        await store.pickTime(x.id)
+        #expect(fake.requests.count == before)
+        #expect(store.drafts[1].scheduledFor != nil)
+    }
+
     @Test("Schedule all sends every timed, schedulable draft and skips the rest")
     func scheduleAllDrafts() async {
         let (store, fake, tmp) = makeStore()
