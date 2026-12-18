@@ -7,6 +7,8 @@ extension AppStateStore {
         var added = 0
         var skipped = 0
         let iso = ISO8601DateFormatter()
+        let isoMs = ISO8601DateFormatter()
+        isoMs.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
 
         var newItems: [BookmarkItem] = []
         for payload in payloads {
@@ -23,7 +25,8 @@ extension AppStateStore {
             }
             existingIds.insert(canonical)
 
-            let savedDate = payload.savedAt.flatMap { iso.date(from: $0) } ?? Date()
+            // X gives times with milliseconds ("2026-12-17T10:00:00.000Z").
+            let savedDate = payload.savedAt.flatMap { iso.date(from: $0) ?? isoMs.date(from: $0) } ?? Date()
             let links = (payload.externalLinks ?? [])
                 .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
                 .filter { !$0.isEmpty }
@@ -64,6 +67,38 @@ extension AppStateStore {
             changed += 1
         }
         return changed
+    }
+
+    /// How often Chrome re-reads each platform's saved posts on its own.
+    public static let bookmarkSyncEvery: TimeInterval = 6 * 3600
+    /// Pause after a failed automatic enrichment.
+    static let bookmarkEnrichRetrySeconds: TimeInterval = 900
+
+    /// Queues a bookmark sync for each platform with an account when the last one is older than
+    /// `bookmarkSyncEvery`, while Chrome is connected. Read-only: it scrolls the saved-posts page.
+    public func syncBookmarksIfDue(now: Date = Date()) {
+        guard extensionConnected, cooldownRefusal(now: now) == nil else { return }
+        for platform in SocialPlatform.allCases where accounts.contains(where: { $0.platform == platform }) {
+            let recent = jobs.contains { job in
+                job.action == .syncBookmarks && job.platform == platform
+                    && (job.status == .pending || job.status == .dispatched
+                        || now.timeIntervalSince(job.createdAt) < Self.bookmarkSyncEvery)
+            }
+            if !recent {
+                _ = enqueueBookmarkSyncJob(platform: platform, now: now)
+                log(level: .info, source: "bookmarks", message: "Automatic \(platform.label) bookmark sync queued.")
+            }
+        }
+    }
+
+    /// Titles and summarizes new bookmarks with Haiku (about $0.001 each), 10 at a time.
+    /// Quietly does nothing without an Anthropic key; waits 15 minutes after a failure.
+    public func autoEnrichBookmarks(now: Date = Date()) async {
+        guard !bookmarksEnriching, bookmarks.contains(where: { $0.enrichmentStatus == .pending }) else { return }
+        if let retry = bookmarkEnrichRetryAt, now < retry { return }
+        guard !secrets.value("anthropicApiKey").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        let done = await enrichPendingBookmarks()
+        if done == 0 { bookmarkEnrichRetryAt = now.addingTimeInterval(Self.bookmarkEnrichRetrySeconds) }
     }
 
     /// Pause after a failed Jev tagging run, so a bad key or outage is not retried every 15 seconds.
@@ -108,12 +143,14 @@ extension AppStateStore {
         return Array(filtered.prefix(limit).map(\.postId))
     }
 
-    public func enqueueBookmarkSyncJob(platform: SocialPlatform) -> ExtensionJob {
+    public func enqueueBookmarkSyncJob(platform: SocialPlatform, now: Date = Date()) -> ExtensionJob {
+        // X moved Bookmarks into History (x.com/i/bookmarks redirects there), Dec 2026.
         let targetUrl = platform == .x
-            ? "https://x.com/i/bookmarks"
+            ? "https://x.com/i/history"
             : "https://www.linkedin.com/my-items/saved-posts/"
         let account = accounts.first(where: { $0.platform == platform })
         let job = ExtensionJob(
+            createdAt: now,
             accountId: account?.id ?? "",
             accountLabel: account?.label ?? platform.label,
             platform: platform,
@@ -157,10 +194,10 @@ extension AppStateStore {
             let (results, inTok, outTok) = try await BookmarkEnricher.enrichBatch(
                 items: pending,
                 apiKey: apiKey,
-                model: config.claudeModel,
+                model: BookmarkEnricher.model,
                 session: session
             )
-            recordAnthropicUsage(inputTokens: inTok, outputTokens: outTok)
+            recordAnthropicUsage(inputTokens: inTok, outputTokens: outTok, model: BookmarkEnricher.model)
 
             let byId = Dictionary(uniqueKeysWithValues: results.map { ($0.id, $0) })
             var enrichedCount = 0
@@ -173,6 +210,7 @@ extension AppStateStore {
                     bookmarks[idx].tags = res.tags
                     bookmarks[idx].summary = res.summary
                     bookmarks[idx].takeaway = res.takeaway
+                    if !res.title.isEmpty { bookmarks[idx].title = res.title }
                     bookmarks[idx].enrichmentStatus = .enriched
                     enrichedCount += 1
                 } else {

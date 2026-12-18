@@ -5,6 +5,8 @@ import {
   syncBookmarksOnPage,
   extractLinkedInBookmarkFromElement,
   extractXBookmarkFromArticle,
+  selectXBookmarksTab,
+  clickLinkedInShowMore,
 } from '../src/content/bookmarks';
 import { fetchKnownBookmarkIds, ingestBookmarksToMac } from '../src/background/desktopBridge';
 
@@ -82,7 +84,47 @@ describe('Bookmark collector extension', () => {
     const res = await syncBookmarksOnPage('x', [], 60, 600);
     expect(res.ok).toBe(true);
     expect(res.ok && res.items).toEqual([]);
-    expect(res.ok && res.note).toMatch(/no readable posts .*\(1 post blocks seen\)/);
+    expect(res.ok && res.note).toMatch(/no readable posts .*\(1 post blocks seen, 0 with a post link, 0 with text\)/);
+  });
+
+  it("selects the Bookmarks tab on X's History page", () => {
+    document.body.innerHTML =
+      '<div role="tab" aria-selected="false" id="bm">Bookmarks</div><div role="tab" aria-selected="true">Likes</div>';
+    const clicks: string[] = [];
+    document.getElementById('bm')!.addEventListener('click', () => clicks.push('bm'));
+    expect(selectXBookmarksTab()).toBe(true);
+    expect(clicks).toEqual(['bm']);
+    document.getElementById('bm')!.setAttribute('aria-selected', 'true');
+    expect(selectXBookmarksTab()).toBe(false);
+  });
+
+  it('reads an X post without tweetText, using its timestamp link and language-tagged text', () => {
+    document.body.innerHTML = `<article>
+      <a href="/jake/status/111/photo/1">photo</a>
+      <div data-testid="User-Name">Jake @jake</div>
+      <a href="/jake/status/222"><time datetime="2026-12-17T10:00:00.000Z">21h</time></a>
+      <div lang="en">step by step breakdown of how I'd take an app to $10k MRR</div>
+    </article>`;
+    const item = extractXBookmarkFromArticle(document.querySelector('article')!);
+    expect(item?.postId).toBe('222');
+    expect(item?.postUrl).toBe('https://x.com/jake/status/222');
+    expect(item?.rawText).toMatch(/^step by step/);
+  });
+
+  it('keeps reading past posts it already has, so older saves are found', async () => {
+    document.body.innerHTML = ['1', '2', '3']
+      .map((id) => `<article><a href="/a/status/${id}"><time>t</time></a><div data-testid="tweetText">post ${id}</div></article>`)
+      .join('');
+    const res = await syncBookmarksOnPage('x', ['1', '2'], 60, 600);
+    expect(res.ok && res.items.map((i) => i.postId)).toEqual(['3']);
+  });
+
+  it("clicks LinkedIn's Show more results button", () => {
+    document.body.innerHTML = '<button id="m">Show more results</button>';
+    let clicked = false;
+    document.getElementById('m')!.addEventListener('click', () => (clicked = true));
+    expect(clickLinkedInShowMore()).toBe(true);
+    expect(clicked).toBe(true);
   });
 
   it('sends captured bookmarks to Mac bridge and fetches known IDs', async () => {

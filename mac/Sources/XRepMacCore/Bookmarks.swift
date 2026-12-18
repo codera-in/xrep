@@ -33,6 +33,31 @@ public struct BookmarkItem: Codable, Sendable, Identifiable, Equatable {
     public var enrichmentStatus: BookmarkEnrichmentStatus
     /// Jev topic tags (`BookmarkTopic` names); nil until Jev has tagged this bookmark.
     public var topics: [String]?
+    /// A short title Claude wrote for the post; nil until enriched.
+    public var title: String?
+
+    /// The card's title: Claude's title, else the post's first sentence (at most 90 characters).
+    public var displayTitle: String {
+        if let t = title?.trimmingCharacters(in: .whitespacesAndNewlines), !t.isEmpty { return t }
+        return Self.firstSentence(rawText)
+    }
+
+    public static let titleMaxChars = 90
+
+    /// The first sentence (or line) of a post, cut at a word near `titleMaxChars`.
+    public static func firstSentence(_ text: String) -> String {
+        let flat = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        var end = flat.endIndex
+        if let nl = flat.firstIndex(of: "\n") { end = nl }
+        if let r = flat.range(of: #"[.!?](\s|$)"#, options: .regularExpression), r.lowerBound < end {
+            end = flat.index(after: r.lowerBound)
+        }
+        let sentence = String(flat[..<end]).trimmingCharacters(in: .whitespacesAndNewlines)
+        guard sentence.count > titleMaxChars else { return sentence.isEmpty ? "Untitled post" : sentence }
+        let cut = String(sentence.prefix(titleMaxChars))
+        let atWord = cut.lastIndex(of: " ").map { String(cut[..<$0]) } ?? cut
+        return atWord.trimmingCharacters(in: .punctuationCharacters.union(.whitespaces)) + "…"
+    }
 
     public init(
         platform: SocialPlatform,
@@ -114,9 +139,13 @@ public struct BookmarkEnrichmentResult: Codable, Sendable, Equatable {
     public let tags: [String]
     public let summary: String
     public let takeaway: String
+    public var title: String = ""
 }
 
 public enum BookmarkEnricher {
+    /// Bookmarks are titled and summarized by the cheapest family.
+    public static let model = ClaudeFamily.haiku.rawValue
+
     public static let defaultCategories = [
         "AI & Agents",
         "Engineering",
@@ -138,7 +167,8 @@ public enum BookmarkEnricher {
         let systemPrompt = """
         Categorize and summarize saved social bookmarks for a software builder.
         Return ONLY a JSON array with one object per bookmark:
-        [{"id":"<id>","category":"<one of: AI & Agents, Engineering, Growth & GTM, Design, Tools, Career, Other>","intent":"<one of: To Try, Post Idea, Reference, To Read>","tags":["tag1","tag2"],"summary":"<1 concise sentence>","takeaway":"<1 actionable sentence>"}]
+        [{"id":"<id>","title":"<what the post is about, at most 12 words>","category":"<one of: AI & Agents, Engineering, Growth & GTM, Design, Tools, Career, Other>","intent":"<one of: To Try, Post Idea, Reference, To Read>","tags":["tag1","tag2"],"summary":"<1 concise sentence>","takeaway":"<1 actionable sentence>"}]
+        The title names the post's subject plainly, like a headline: no hype words, no emoji, no author name, no clickbait.
         Keep tags lowercase, 2-4 per item, no # prefix. No markdown fences.
         """
 
@@ -159,12 +189,23 @@ public enum BookmarkEnricher {
             model: model,
             systemPrompt: systemPrompt,
             userPrompt: "Bookmarks to categorize:\n\(payloadLines)",
-            maxTokens: 1400,
+            // About 150 tokens per bookmark with a title; 1,400 cut a batch of 10 short (Dec 18 2026).
+            maxTokens: 400 + 250 * items.count,
             session: session
         )
 
         let parsed = parseEnrichmentJSON(res.text)
+        if parsed.isEmpty { throw EnrichError.unreadable(String(res.text.prefix(200))) }
         return (parsed, res.inputTokens, res.outputTokens)
+    }
+
+    public enum EnrichError: LocalizedError {
+        case unreadable(String)
+        public var errorDescription: String? {
+            switch self {
+            case .unreadable(let snippet): return "Claude's reply could not be read: \(snippet)"
+            }
+        }
     }
 
     public static func parseEnrichmentJSON(_ raw: String) -> [BookmarkEnrichmentResult] {
@@ -196,13 +237,15 @@ public enum BookmarkEnricher {
                 .map { $0 }
             let summary = (obj["summary"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             let takeaway = (obj["takeaway"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let title = (obj["title"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             return BookmarkEnrichmentResult(
                 id: id,
                 category: category.isEmpty ? "Other" : category,
                 intent: intent,
                 tags: tags,
                 summary: summary,
-                takeaway: takeaway
+                takeaway: takeaway,
+                title: title
             )
         }
     }

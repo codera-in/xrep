@@ -168,6 +168,12 @@ struct StudioView: View {
             }
 
             HStack(spacing: 10) {
+                if store.plan.rows.isEmpty, !store.plan.topic.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    Button("Clear topic") { store.clearTopic() }
+                        .buttonStyle(.link)
+                        .disabled(busy)
+                        .help("Empty the topic box to start fresh. Accounts and style stay.")
+                }
                 Button("Which should I pick?") { showingGuide = true }
                     .buttonStyle(.link)
                     .sheet(isPresented: $showingGuide) {

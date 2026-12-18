@@ -202,14 +202,15 @@ export async function runBookmarkSyncForPlatform(
   fetchFn: typeof fetch = fetch,
 ): Promise<{ ok: boolean; added: number; message: string; reason?: string }> {
   const targetUrl =
-    platform === 'x' ? 'https://x.com/i/bookmarks' : 'https://www.linkedin.com/my-items/saved-posts/';
+    // X moved Bookmarks into History (x.com/i/bookmarks redirects there), Dec 2026.
+    platform === 'x' ? 'https://x.com/i/history' : 'https://www.linkedin.com/my-items/saved-posts/';
   const tabId = await openOrUpdateTargetTab(targetUrl);
   const knownIds = await fetchKnownBookmarkIds(platform, fetchFn);
   const res = (await chrome.tabs.sendMessage(tabId, {
     type: 'SYNC_BOOKMARKS',
     platform,
     knownIds,
-    maxItems: 60,
+    maxItems: 200,
   } satisfies ContentMessage)) as BookmarkSyncResult;
 
   if (!res.ok) {

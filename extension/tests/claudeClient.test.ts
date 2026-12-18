@@ -7,6 +7,8 @@ import {
   generateProductPost,
   generateReply,
   testApiKey,
+  finishedReplyText,
+  looksLikeLeakedReasoning,
 } from '../src/background/claudeClient';
 import { DEFAULT_CONFIG } from '../src/shared/storage';
 
@@ -274,5 +276,48 @@ describe('claudeClient', () => {
       hookFetch as unknown as typeof fetch,
     );
     expect(hooks).toEqual(['Hook 1', 'Hook 2', 'Hook 3']);
+  });
+});
+
+describe('Replies never post leaked notes or half a thought', () => {
+  // The reply that went out on X on Dec 18 2026.
+  const leaked =
+    "this is a networking post, so a warm intro with the user's products. output format: single sentence, under 140 chars, all lowercase. i'm building officekit.app (mac app, one-time purchase) and easydp.in (dpdp compliance for indian smbs) 🚀 let me check the";
+
+  const reply = (text: string, stop = 'end_turn') => ({ content: [{ type: 'text', text }], stop_reason: stop });
+
+  it('flags the leaked reply and other notes-style text', () => {
+    expect(looksLikeLeakedReasoning(leaked)).toBe(true);
+    expect(looksLikeLeakedReasoning("Here's a reply: nice work")).toBe(true);
+    expect(looksLikeLeakedReasoning('Draft: love this')).toBe(true);
+    expect(looksLikeLeakedReasoning("i'll write something warm")).toBe(true);
+  });
+
+  it('lets ordinary replies through', () => {
+    for (const ok of [
+      'love this, shipping small beats shipping perfect',
+      'let me know how the launch goes 🚀',
+      'been there, the first 100 users are the hardest',
+      "i'm building officekit.app, a one-time purchase mac app, so this hits home",
+    ]) {
+      expect(looksLikeLeakedReasoning(ok)).toBe(false);
+      expect(finishedReplyText(reply(ok)).text).toBe(ok);
+    }
+  });
+
+  it('skips a reply cut off at the token limit, an over-long one, and the leaked one', () => {
+    expect(finishedReplyText(reply('great point, and', 'max_tokens')).text).toBeNull();
+    expect(finishedReplyText(reply('a'.repeat(300))).text).toBeNull();
+    expect(finishedReplyText(reply(leaked)).text).toBeNull();
+  });
+
+  it('generateReply returns null (no post) for the leaked reply', async () => {
+    const mockFetch = vi.fn(async () => new Response(JSON.stringify(reply(leaked, 'max_tokens')), { status: 200 }));
+    const out = await generateReply(
+      { ...DEFAULT_CONFIG, anthropicKeySaved: true },
+      { authorHandle: 'a', authorName: 'A', text: 'who wants to connect?' } as never,
+      mockFetch as unknown as typeof fetch,
+    );
+    expect(out).toBeNull();
   });
 });

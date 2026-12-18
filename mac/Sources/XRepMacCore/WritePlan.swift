@@ -290,6 +290,13 @@ extension AppStateStore {
         savePlan()
     }
 
+    /// Empties the topic (and any interview on it) to start fresh. Accounts, style and criteria stay.
+    public func clearTopic() {
+        plan.topic = ""
+        plan.interview = nil
+        savePlan()
+    }
+
     public func clearPlan() {
         plan.rows = []
         plan.justScheduled = nil

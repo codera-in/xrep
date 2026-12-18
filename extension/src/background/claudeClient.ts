@@ -51,6 +51,59 @@ export function buildSystemPrompt(
 
 // No forced questions: the owner found them random (Dec 17 2026). A question comes only when the
 // reply style rule finds one precise question about a detail in the post.
+/** Longest reply XRep posts. A longer one is skipped, never cut: a cut reply posted half a thought. */
+export const MAX_REPLY_CHARS = 260;
+
+/**
+ * Phrases that only appear when the model writes its notes or instructions instead of a reply.
+ * On Dec 18 2026 a reply went out reading "this is a networking post, so a warm intro … output
+ * format: single sentence, under 140 chars, all lowercase … let me check the…".
+ */
+const LEAK_PATTERNS: RegExp[] = [
+  /\boutput (format|only)\b/i,
+  /\ball lower ?case\b/i,
+  /\b(under|max(imum)?|at most|below) \d+ ?(char|character|word)s?\b/i,
+  /\b\d+ ?(chars|characters)\b/i,
+  /\bthe user('s)?\b/i,
+  /\bsystem prompt\b/i,
+  /\b(instructions?|guidelines?|persona)\s*:/i,
+  /\brules?\s*:/i,
+  /\blet me (check|think|write|draft|craft|try|see|look|figure|start|re-?read|consider)\b/i,
+  /\bi('ll| will| need to| should) (write|draft|craft|reply|respond|keep it|make it|check)\b/i,
+  /\b(draft|reply|response|answer|tweet|post)\s*:/i,
+  /\bhere('s| is) (a|the|my) (reply|response|draft|tweet|post)\b/i,
+  /^(this|it) is an? (networking|reply|mention|comment|post|question|tweet)\b/i,
+  /\bso (a|the) (warm|short|friendly|playful) (intro|reply|response)\b/i,
+];
+
+/** True when the text reads like the model's notes or instructions rather than a reply. */
+export function looksLikeLeakedReasoning(text: string): boolean {
+  return LEAK_PATTERNS.some((p) => p.test(text));
+}
+
+type ClaudeResponse = { content?: Array<{ type: string; text?: string }>; stop_reason?: string };
+
+/**
+ * The reply text when it is finished, short enough and free of leaked notes; otherwise null with
+ * the reason. Callers skip the post on null.
+ */
+export function finishedReplyText(data: ClaudeResponse): { text: string | null; why?: string } {
+  const raw = (data.content ?? [])
+    .filter((c) => c.type === 'text')
+    .map((c) => c.text ?? '')
+    .join('')
+    .trim();
+  if (!raw) return { text: null, why: 'empty reply' };
+  if (data.stop_reason === 'max_tokens') return { text: null, why: 'reply was cut off at the token limit' };
+  const cleaned = raw.replace(/^["']|["']$/g, '').trim();
+  if (looksLikeLeakedReasoning(cleaned)) return { text: null, why: 'reply read like notes, not a reply' };
+  if (cleaned.length > MAX_REPLY_CHARS) return { text: null, why: `reply was over ${MAX_REPLY_CHARS} characters` };
+  return { text: cleaned };
+}
+
+const OUTPUT_ONLY_RULE =
+  'Output ONLY the final reply text. No notes, plans, labels, quotes, reasoning or explanation before or after it.';
+
 export async function generateReply(
   config: Pick<ExtensionConfig, 'anthropicKeySaved' | 'productPosts' | 'claudeModel' | 'personaPrompt' | 'userBio' | 'niches'>,
   tweet: Pick<TweetCandidate, 'authorHandle' | 'authorName' | 'text'>,
@@ -77,8 +130,9 @@ export async function generateReply(
     },
     body: JSON.stringify({
       model: config.claudeModel || 'haiku',
-      max_tokens: 140,
-      system,
+      // Room to finish: at 140 a model that thought aloud was cut mid-sentence and posted.
+      max_tokens: 400,
+      system: `${system}\n${OUTPUT_ONLY_RULE}`,
       messages: [{ role: 'user', content: userMessage }],
     }),
   });
@@ -88,26 +142,21 @@ export async function generateReply(
     throw new Error(`Claude API error (${response.status}): ${errText || response.statusText}`);
   }
 
-  const data = (await response.json()) as {
-    content?: Array<{ type: string; text?: string }>;
-  };
-
-  const raw = data.content?.find((c) => c.type === 'text')?.text?.trim() ?? '';
-  if (!raw) {
-    throw new Error('Claude API returned an empty reply.');
+  const data = (await response.json()) as ClaudeResponse;
+  const { text: cleaned, why } = finishedReplyText(data);
+  if (!cleaned) {
+    if (why === 'empty reply') throw new Error('Claude API returned an empty reply.');
+    console.warn(`[XRep] reply skipped: ${why}`);
+    return null;
   }
-
-  // Strip accidental surrounding quotes and enforce lowercase
-  const cleaned = raw.replace(/^["']|["']$/g, '').trim();
   if (cleaned.toUpperCase() === 'SKIP') {
     return null;
   }
-  const lower = cleaned
+  return cleaned
     .toLowerCase()
     .replace(/\b(ngl|tbh)\b[,\s]*/gi, '')
     .replace(/\s{2,}/g, ' ')
     .trim();
-  return lower.length > 260 ? lower.slice(0, 257).trimEnd() + '...' : lower;
 }
 
 export async function generateDailyPostVariation(
@@ -126,9 +175,9 @@ export async function generateDailyPostVariation(
     },
     body: JSON.stringify({
       model: config.claudeModel || 'haiku',
-      max_tokens: 120,
+      max_tokens: 400,
       system:
-        'You rewrite a short X (Twitter) networking check-in post so it keeps the exact same meaning and friendly energy while changing phrasing slightly each day so X does not flag it as duplicate spam. Never ask readers to like, reply, comment, follow, connect, repost or copy a link (X labels any such ask as engagement bait), and use no hashtags. Keep it under 220 characters, 1-2 lines, and output ONLY the post text with no quotes.',
+        'You rewrite a short X (Twitter) networking check-in post so it keeps the exact same meaning and friendly energy while changing phrasing slightly each day so X does not flag it as duplicate spam. Never ask readers to like, reply, comment, follow, connect, repost or copy a link (X labels any such ask as engagement bait), and use no hashtags. Keep it under 220 characters, 1-2 lines. Output ONLY the final post text: no notes, plans, labels, quotes or reasoning.',
       messages: [
         {
           role: 'user',
@@ -142,12 +191,8 @@ export async function generateDailyPostVariation(
     return template;
   }
 
-  const data = (await response.json()) as {
-    content?: Array<{ type: string; text?: string }>;
-  };
-  const raw = data.content?.find((c) => c.type === 'text')?.text?.trim() ?? '';
-  const cleaned = raw.replace(/^["']|["']$/g, '').trim();
-  return cleaned && cleaned.length <= 260 ? cleaned : template;
+  const data = (await response.json()) as ClaudeResponse;
+  return finishedReplyText(data).text ?? template;
 }
 
 export async function generateMentionReply(
@@ -167,7 +212,7 @@ export async function generateMentionReply(
     },
     body: JSON.stringify({
       model: config.claudeModel || 'haiku',
-      max_tokens: 100,
+      max_tokens: 400,
       system: `You are replying back to someone who commented on or mentioned you on X (Twitter).${bioPart}
 Rules:
 - ${HOSTILE_SKIP_RULE}
@@ -175,7 +220,7 @@ Rules:
 - ${NATURAL_STYLE_RULE}
 - If they introduced themselves or asked to connect / what you're building, acknowledge them and briefly share what you're building. ${PRODUCTS_RULE}
 - ${HONESTY_RULE}
-- Output ONLY the reply text with no quotes.`,
+- ${OUTPUT_ONLY_RULE}`,
       messages: [
         {
           role: 'user',
@@ -190,14 +235,16 @@ Rules:
     throw new Error(`Claude API error (${response.status}): ${errText || response.statusText}`);
   }
 
-  const data = (await response.json()) as {
-    content?: Array<{ type: string; text?: string }>;
-  };
-  const raw = data.content?.find((c) => c.type === 'text')?.text?.trim() ?? '';
-  const cleaned = raw.replace(/^["']|["']$/g, '').trim().toLowerCase();
-  if (!cleaned) throw new Error('Claude API returned an empty mention reply.');
+  const data = (await response.json()) as ClaudeResponse;
+  const { text, why } = finishedReplyText(data);
+  if (!text) {
+    if (why === 'empty reply') throw new Error('Claude API returned an empty mention reply.');
+    console.warn(`[XRep] mention reply skipped: ${why}`);
+    return null;
+  }
+  const cleaned = text.toLowerCase();
   if (cleaned.replace(/[^a-z]/g, '') === 'skip') return null;
-  return cleaned.length > 260 ? cleaned.slice(0, 257).trimEnd() + '...' : cleaned;
+  return cleaned;
 }
 
 export async function testApiKey(

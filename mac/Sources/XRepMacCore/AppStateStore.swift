@@ -70,6 +70,8 @@ public final class AppStateStore: ObservableObject {
     @Published public var interviewBusy: Bool = false
     /// After a failed Jev tagging run, the next one waits until this time.
     var bookmarkTagRetryAt: Date?
+    /// After a failed automatic enrichment, the next try waits until this time.
+    var bookmarkEnrichRetryAt: Date?
     /// Drafts whose Zernio request is on the wire; a second Schedule click waits for the first.
     var zernioInFlight: Set<String> = []
     /// When the app started: the watchdog's "last heard" before the first poll.
@@ -117,6 +119,10 @@ public final class AppStateStore: ObservableObject {
         self.growthMetrics = Self.loadJSON([GrowthMetricEntry].self, from: self.baseDir.appendingPathComponent("growth.json")) ?? []
         self.repoCatalog = Self.loadJSON(RepoCatalog.self, from: self.baseDir.appendingPathComponent("repo-catalog.json")) ?? RepoCatalog()
         self.bookmarks = Self.loadJSON([BookmarkItem].self, from: self.baseDir.appendingPathComponent("bookmarks.json")) ?? []
+        // A failed enrichment with nothing saved gets another try (a cut-off reply once failed a whole batch).
+        for i in bookmarks.indices where bookmarks[i].enrichmentStatus == .failed && bookmarks[i].summary.isEmpty {
+            bookmarks[i].enrichmentStatus = .pending
+        }
         if Self.cleanLinkedInHeaders(&self.bookmarks) > 0 { saveBookmarks() }
     }
 
@@ -188,6 +194,8 @@ public final class AppStateStore: ObservableObject {
                 guard let self else { break }
                 self.processDueScheduledDrafts()
                 await self.tagUntaggedBookmarks()
+                await self.autoEnrichBookmarks()
+                self.syncBookmarksIfDue()
                 await self.moveChromeJobsToZernio()
                 self.defaultCheckInToZernio()
                 await self.scheduleCheckInIfDue()
@@ -655,7 +663,9 @@ public final class AppStateStore: ObservableObject {
             recordWarning(source: job.accountLabel, reason: reason ?? "", now: now)
         }
         if ok {
-            if let accIdx = accounts.firstIndex(where: { $0.id == job.accountId }) {
+            // Only a published post counts toward the daily post cap; a feed scan or a
+            // bookmark sync used to use up one of the account's posts for the day.
+            if job.action == .publishPost, let accIdx = accounts.firstIndex(where: { $0.id == job.accountId }) {
                 accounts[accIdx].postsSentToday += 1
                 accounts[accIdx].lastRunAt = Date()
                 saveAccounts()

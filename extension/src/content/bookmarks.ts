@@ -40,16 +40,35 @@ export function extractExternalLinks(container: Element, ownHost: string): strin
   return links.slice(0, 5);
 }
 
+/** The post's own link: the one around its timestamp, else the first link to a status. */
+function xStatusHref(article: Element): string {
+  const timeLink = article.querySelector('time')?.closest('a[href*="/status/"]');
+  const anyLink = Array.from(article.querySelectorAll('a[href*="/status/"]')).find((a) =>
+    /\/status\/\d+/.test(a.getAttribute('href') || ''),
+  );
+  return (timeLink || anyLink)?.getAttribute('href') || '';
+}
+
+/** The post's text; X's tweetText block, else its language-tagged text, else an X Article's title. */
+function xPostText(article: Element): string {
+  const textEl =
+    article.querySelector('[data-testid="tweetText"]') ||
+    article.querySelector('div[lang]') ||
+    article.querySelector('[data-testid*="article" i] [dir="auto"], [data-testid*="card" i] [dir="auto"]');
+  return (textEl?.textContent || '').trim();
+}
+
 export function extractXBookmarkFromArticle(article: Element): BookmarkPayload | null {
-  const statusLink = article.querySelector('a[href*="/status/"]') as HTMLAnchorElement | null;
-  const href = statusLink?.getAttribute('href') || statusLink?.href || '';
+  const href = xStatusHref(article);
   const match = href.match(/\/status\/(\d+)/);
   if (!match?.[1]) return null;
   const postId = match[1];
 
-  const postUrl = href.startsWith('http') ? href : `https://x.com${href.startsWith('/') ? '' : '/'}${href}`;
-  const textEl = article.querySelector('[data-testid="tweetText"]');
-  const rawText = (textEl?.textContent || '').trim();
+  const cleanHref = href.replace(/(\/status\/\d+).*/, '$1');
+  const postUrl = cleanHref.startsWith('http')
+    ? cleanHref
+    : `https://x.com${cleanHref.startsWith('/') ? '' : '/'}${cleanHref}`;
+  const rawText = xPostText(article);
   if (!rawText) return null;
 
   const userNameEl = article.querySelector('[data-testid="User-Name"]');
@@ -125,6 +144,8 @@ const LINKEDIN_POST_LINK = 'a[href*="/feed/update/"]';
 /** How long the sync waits for the first post to render after the page opens. */
 export const SYNC_FIRST_POST_WAIT_MS = 15_000;
 const SYNC_POLL_MS = 500;
+/** Scroll steps per sync: about a minute at the paced scroll speed, enough for a few hundred saves. */
+export const SYNC_MAX_STEPS = 45;
 
 /** One card per LinkedIn saved post: the list item (or result block) around each post link. */
 export function findLinkedInCards(root: ParentNode = document): Element[] {
@@ -172,9 +193,41 @@ async function waitForFirstPost(platform: 'x' | 'linkedin', waitMs: number): Pro
 /** What the page held when the sync found nothing, so the log says why. */
 export function describeEmptyPage(platform: 'x' | 'linkedin', root: ParentNode = document): string {
   const path = typeof location !== 'undefined' ? location.pathname : '';
-  const blocks = platform === 'x' ? findXArticles(root).length : findLinkedInCards(root).length;
-  const noun = platform === 'x' ? 'post blocks' : 'saved-post cards';
-  return `no readable posts on ${path || 'the page'} (${blocks} ${noun} seen)`;
+  if (platform === 'x') {
+    const arts = findXArticles(root);
+    const withLink = arts.filter((a) => /\/status\/\d+/.test(xStatusHref(a))).length;
+    const withText = arts.filter((a) => xPostText(a)).length;
+    const tab = selectedXTabName(root);
+    return `no readable posts on ${path || 'the page'} (${arts.length} post blocks seen, ${withLink} with a post link, ${withText} with text${tab ? `, tab "${tab}"` : ''})`;
+  }
+  return `no readable posts on ${path || 'the page'} (${findLinkedInCards(root).length} saved-post cards seen)`;
+}
+
+function selectedXTabName(root: ParentNode = document): string {
+  const tab = root.querySelector('[role="tab"][aria-selected="true"]');
+  return (tab?.textContent || '').trim();
+}
+
+/**
+ * X's History page has Bookmarks and Likes tabs. Selects Bookmarks when another tab is showing.
+ * Returns true when it clicked.
+ */
+export function selectXBookmarksTab(root: ParentNode = document): boolean {
+  const tabs = Array.from(root.querySelectorAll('[role="tab"]'));
+  const bookmarks = tabs.find((t) => /^\s*bookmarks/i.test(t.textContent || ''));
+  if (!bookmarks || bookmarks.getAttribute('aria-selected') === 'true') return false;
+  (bookmarks as HTMLElement).click();
+  return true;
+}
+
+/** LinkedIn's saved posts load older items with a "Show more results" button. Returns true when clicked. */
+export function clickLinkedInShowMore(root: ParentNode = document): boolean {
+  const btn = Array.from(root.querySelectorAll('button')).find((b) =>
+    /show more results|see more results|load more/i.test(b.textContent || ''),
+  ) as HTMLButtonElement | undefined;
+  if (!btn || btn.disabled) return false;
+  btn.click();
+  return true;
 }
 
 export async function syncBookmarksOnPage(
@@ -187,6 +240,7 @@ export async function syncBookmarksOnPage(
   if (initialIssue) {
     return { ok: false, reason: initialIssue.reason, message: initialIssue.message };
   }
+  if (platform === 'x' && selectXBookmarksTab()) await sleep(1500);
   // The tab may report "loaded" before the bookmarks list draws; scrolling an empty page found nothing.
   if (!(await waitForFirstPost(platform, firstPostWaitMs))) {
     const issue = detectPageIssue();
@@ -199,32 +253,37 @@ export async function syncBookmarksOnPage(
   const collected: BookmarkPayload[] = [];
   let staleScrolls = 0;
 
-  for (let step = 0; step < 18; step++) {
+  // Scrolls past posts it already has: an older save below them would otherwise never be read.
+  // Stops at the end of the list (nothing new on the page for 3 scrolls), maxItems, or SYNC_MAX_STEPS.
+  const pageSeen = new Set<string>();
+  for (let step = 0; step < SYNC_MAX_STEPS; step++) {
     const issue = detectPageIssue();
     if (issue) {
       return { ok: false, reason: issue.reason, message: issue.message };
     }
 
     const visible = collectVisibleBookmarks(platform);
-    let addedThisStep = 0;
-    let hitKnown = false;
+    let newOnPage = 0;
 
     for (const item of visible) {
-      if (known.has(item.postId)) {
-        hitKnown = true;
-        continue;
+      if (!pageSeen.has(item.postId)) {
+        pageSeen.add(item.postId);
+        newOnPage += 1;
       }
-      if (seen.has(item.postId)) continue;
+      if (known.has(item.postId) || seen.has(item.postId)) continue;
       seen.add(item.postId);
       collected.push(item);
-      addedThisStep += 1;
       if (collected.length >= maxItems) break;
     }
 
-    if (hitKnown || collected.length >= maxItems) break;
-    staleScrolls = addedThisStep === 0 ? staleScrolls + 1 : 0;
+    if (collected.length >= maxItems) break;
+    staleScrolls = newOnPage === 0 ? staleScrolls + 1 : 0;
     if (staleScrolls >= 3) break;
 
+    if (platform === 'linkedin' && clickLinkedInShowMore()) {
+      await sleep(randomDelay(1200, 2000));
+      continue;
+    }
     window.scrollBy({ top: Math.floor(window.innerHeight * 0.8), behavior: 'smooth' });
     await sleep(randomDelay(750, 1350));
   }

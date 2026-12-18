@@ -93,10 +93,15 @@ struct GuidedPicker: View {
             .fixedSize()
             // No .fixedSize on this wrapping text: inside Write's scrolling row it sent
             // SwiftUI into a layout loop that left the whole window blank (Dec 18 2026).
-            Text("**What it does:** \(current.what)\n**Use it when** \(current.useWhen)\n*\(current.extra)*")
-                .font(.caption)
-                .lineLimit(nil)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            // Each line reserves room for two lines: wraps without .fixedSize, so no layout loop.
+            Group {
+                Text("**What it does:** \(current.what)")
+                Text("**Use it when** \(current.useWhen)")
+                Text("*\(current.extra)*").foregroundStyle(.secondary)
+            }
+            .font(.caption)
+            .lineLimit(2, reservesSpace: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(10)
         .frame(maxWidth: .infinity, alignment: .topLeading)

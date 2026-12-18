@@ -41,6 +41,7 @@ struct BookmarksView: View {
             if intentFilter != "All" && item.intent.rawValue != intentFilter { return false }
             if !q.isEmpty {
                 let hay = [
+                    item.title ?? "",
                     item.authorName,
                     item.authorHandle,
                     item.summary,
@@ -89,7 +90,7 @@ struct BookmarksView: View {
     }
 
     private var header: some View {
-        PageHeader("Bookmarks", subtitle: "Captured via Chrome extension, enriched locally by Claude")
+        PageHeader("Bookmarks", subtitle: "Saved posts from X and LinkedIn, synced every 6 hours; Claude Haiku titles and summarizes them")
     }
 
     private var syncBanner: some View {
@@ -97,7 +98,7 @@ struct BookmarksView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Extension-captured bookmarks · Zero cookie scraping")
                     .font(.headline)
-                Text("Chrome captures Save/Bookmark clicks automatically, or runs a paced DOM scroll sync on your saved posts.")
+                Text("Chrome saves Bookmark/Save clicks as you browse, and re-reads your saved posts every 6 hours. Sync now with the menu.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -179,15 +180,11 @@ struct BookmarksView: View {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 8) {
                     PlatformChip(label: item.platform.label, platform: item.platform)
-                    Text(item.authorName)
-                        .font(.headline)
+                    // Byline: the author is secondary; the post is the title below.
+                    Text(item.authorHandle.isEmpty ? item.authorName : "\(item.authorName) · \(item.authorHandle)")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                         .lineLimit(1)
-                    if !item.authorHandle.isEmpty {
-                        Text(item.authorHandle)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                    }
                     Spacer(minLength: 4)
                     Text(item.savedAt, style: .relative)
                         .font(.caption)
@@ -195,6 +192,11 @@ struct BookmarksView: View {
                         .lineLimit(1)
                         .fixedSize()
                 }
+
+                Text(item.displayTitle)
+                    .font(.headline)
+                    .lineLimit(2)
+                    .help(item.title == nil ? "The post's first sentence. Claude writes a short title when it summarizes." : "")
 
                 HStack(spacing: 6) {
                     ForEach(item.topics ?? [], id: \.self) { topic in

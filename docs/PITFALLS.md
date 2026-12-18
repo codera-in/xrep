@@ -41,6 +41,15 @@
 - Test: extension/tests/orchestrator.test.ts ("<path>: reply box under the post not drawn (covered window)"; fails for all four paths with the fallback disabled)
 - Linear: none
 
+### P-003 — the model's notes posted as a public X reply
+- Date: 2026-12-18 · Feature: claude-model-families · Caught in: production (live reply on X)
+- Missed by: implementer · Caught by: user ("bot leaked it", "how did our test miss that?")
+- What happened: an auto-reply went out reading "this is a networking post, so a warm intro with the user's products. output format: single sentence, under 140 chars, all lowercase. i'm building … let me check the…". The newer model, with thinking off, wrote its plan as the reply; the 140-token limit cut it mid-thought; the code cut anything over 260 chars with "..." and posted it.
+- Root cause (retro): implementation and tests. Moving to model families (and unblocking the proxy's 400s the same day) changed which model answered, with no live check of real replies. The reply code trusted any text block: it ignored stop_reason, truncated instead of refusing, and had no check for notes-like text. Every test fed a tidy, finished fake answer, so the bad shapes a real model returns were never exercised.
+- Prevention: one guard (finishedReplyText) on every auto-posted text: refuse on stop_reason max_tokens, on notes-like phrases (looksLikeLeakedReasoning), and over 260 chars — skip, never cut. Room to finish (max_tokens 400) and an output-only rule in each prompt. After changing a model, model settings or the proxy, read a few real replies in the log before leaving auto-post on.
+- Test: extension/tests/claudeClient.test.ts ("Replies never post leaked notes or half a thought": the exact leaked text, a max_tokens stop, an over-long reply, and ordinary replies that must pass)
+- Linear: none
+
 ## Retired
 
 ## Completed

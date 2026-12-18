@@ -32,6 +32,23 @@ struct JobRetryTests {
         #expect(store.pendingJobs().map(\.id) == [failed.id])
     }
 
+    @Test("Only a published post counts toward the daily post cap; a bookmark sync does not")
+    func onlyPostsCount() {
+        let (store, tmp) = makeStore()
+        defer { try? FileManager.default.removeItem(at: tmp) }
+        let acc = SocialAccountProfile(platform: .x, kind: .personal, label: "X · Personal", targetHandleOrUrl: "me", bio: "")
+        store.accounts = [acc]
+        let sync = ExtensionJob(accountId: acc.id, accountLabel: acc.label, platform: .x, action: .syncBookmarks,
+                                text: "", dryRun: false, status: .dispatched)
+        let post = ExtensionJob(accountId: acc.id, accountLabel: acc.label, platform: .x, action: .publishPost,
+                                text: "hi", dryRun: false, status: .dispatched)
+        store.jobs = [sync, post]
+        store.completeJob(id: sync.id, ok: true, message: "Synced 3 new X bookmark(s)")
+        #expect(store.accounts[0].postsSentToday == 0)
+        store.completeJob(id: post.id, ok: true, message: "posted")
+        #expect(store.accounts[0].postsSentToday == 1)
+    }
+
     @Test("Retry and Discard do nothing to jobs that did not fail")
     func onlyFailed() {
         let (store, tmp) = makeStore()
