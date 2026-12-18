@@ -23,7 +23,9 @@ import {
   DESKTOP_POLL_ALARM_NAME,
   ensureDesktopPollAlarm,
   getDesktopBridgeStatus,
+  ingestBookmarksToMac,
   pollDesktopBridge,
+  runBookmarkSyncForPlatform,
 } from './desktopBridge';
 import { testJevApiKey } from './jevClient';
 import {
@@ -239,6 +241,16 @@ chrome.runtime.onMessage.addListener((message: BackgroundMessage, sender, sendRe
         // Read-only poll of the Mac app's job queue. Safe in every mode.
         const status = await pollDesktopBridge();
         sendResponse({ ok: status.connected, message: status.connected ? 'Connected to XRep Studio.' : 'XRep Studio is not reachable. Is the Mac app running?' });
+        break;
+      }
+      case 'BOOKMARKS_CAPTURED': {
+        const res = await ingestBookmarksToMac(message.items);
+        sendResponse(res);
+        break;
+      }
+      case 'SYNC_BOOKMARKS_NOW': {
+        const res = await runBookmarkSyncForPlatform(message.platform);
+        sendResponse(res);
         break;
       }
       case 'RUN_NOW': {

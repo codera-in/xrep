@@ -59,6 +59,8 @@ public final class AppStateStore: ObservableObject {
     @Published public var pickTimeNotes: [String: String] = [:]
     /// Zernio's best-time cells per account, with when they were fetched.
     var bestTimeCache: [String: (at: Date, slots: [BestTimeSlot])] = [:]
+    @Published public var bookmarks: [BookmarkItem] = []
+    @Published public var bookmarksEnriching: Bool = false
     /// Drafts whose Zernio request is on the wire; a second Schedule click waits for the first.
     var zernioInFlight: Set<String> = []
     /// When the app started: the watchdog's "last heard" before the first poll.
@@ -104,6 +106,7 @@ public final class AppStateStore: ObservableObject {
         self.debugLogs = Self.loadJSON([DebugLogEntry].self, from: self.baseDir.appendingPathComponent("debug_logs.json")) ?? []
         self.growthMetrics = Self.loadJSON([GrowthMetricEntry].self, from: self.baseDir.appendingPathComponent("growth.json")) ?? []
         self.repoCatalog = Self.loadJSON(RepoCatalog.self, from: self.baseDir.appendingPathComponent("repo-catalog.json")) ?? RepoCatalog()
+        self.bookmarks = Self.loadJSON([BookmarkItem].self, from: self.baseDir.appendingPathComponent("bookmarks.json")) ?? []
     }
 
     public static func defaultAccounts() -> [SocialAccountProfile] {
@@ -164,6 +167,7 @@ public final class AppStateStore: ObservableObject {
     public func saveJobs() { saveJSON(Array(jobs.prefix(60)), to: "jobs.json") }
     public func saveUsage() { saveJSON(usage, to: "usage.json") }
     public func saveGrowthMetrics() { saveJSON(Array(growthMetrics.prefix(180)), to: "growth.json") }
+    public func saveBookmarks() { saveJSON(bookmarks, to: "bookmarks.json") }
 
     public func startScheduler() {
         guard schedulerTask == nil else { return }

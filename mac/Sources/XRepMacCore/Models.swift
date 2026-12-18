@@ -382,6 +382,7 @@ public enum ExtensionJobAction: String, Codable, Sendable {
     case publishPost = "PUBLISH_POST"
     case publishReply = "PUBLISH_REPLY"
     case scanFeed = "SCAN_FEED"
+    case syncBookmarks = "SYNC_BOOKMARKS"
 }
 
 public enum ExtensionJobStatus: String, Codable, Sendable {

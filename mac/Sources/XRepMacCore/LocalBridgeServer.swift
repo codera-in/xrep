@@ -219,6 +219,47 @@ public final class LocalBridgeServer: @unchecked Sendable {
             return Self.jsonResponse(object: ["ok": true])
         }
 
+        if method == "GET" && path == "/bookmarks/status" {
+            let platformParam = urlComps?.queryItems?.first(where: { $0.name == "platform" })?.value
+            let platform = platformParam.flatMap { SocialPlatform(rawValue: $0) }
+            let snapshot: (total: Int, pending: Int, knownIds: [String]) = await MainActor.run {
+                let total = store.bookmarks.count
+                let pending = store.bookmarks.filter { $0.enrichmentStatus == .pending }.count
+                let knownIds = store.knownBookmarkPostIds(platform: platform)
+                return (total, pending, knownIds)
+            }
+            return Self.jsonResponse(object: [
+                "ok": true,
+                "total": snapshot.total,
+                "pending": snapshot.pending,
+                "knownIds": snapshot.knownIds,
+            ])
+        }
+
+        if method == "POST" && path == "/bookmarks/ingest" {
+            struct IngestEnvelope: Decodable {
+                let items: [BookmarkIngestPayload]?
+            }
+            let data = Data(bodyText.utf8)
+            let decoder = JSONDecoder()
+            var payloads: [BookmarkIngestPayload] = []
+            if let envelope = try? decoder.decode(IngestEnvelope.self, from: data), let items = envelope.items {
+                payloads = items
+            } else if let single = try? decoder.decode(BookmarkIngestPayload.self, from: data) {
+                payloads = [single]
+            } else {
+                return Self.jsonResponse(status: "400 Bad Request", object: ["ok": false, "error": "Expected { items: [...] } or a bookmark payload"])
+            }
+            let result = await MainActor.run { store.ingestBookmarks(payloads) }
+            let total = await MainActor.run { store.bookmarks.count }
+            return Self.jsonResponse(object: [
+                "ok": true,
+                "added": result.added,
+                "skipped": result.skipped,
+                "total": total,
+            ])
+        }
+
         if method == "GET" && path == "/accounts/reply-budget" {
             let budgets = await MainActor.run { store.replyBudgets() }
             let paused = await MainActor.run { store.cooldownRefusal() }

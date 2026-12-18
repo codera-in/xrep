@@ -295,9 +295,12 @@ export type BackgroundMessage =
   /** Has the owner already replied to this post? Also returns their X handle, for checking the page. */
   | { type: 'REPLY_STATUS'; postUrl: string }
   /** Asked by the drafter: is XRep's automation driving this tab right now? */
-  | { type: 'IS_AUTOMATION_TAB' };
+  | { type: 'IS_AUTOMATION_TAB' }
+  | { type: 'BOOKMARKS_CAPTURED'; items: BookmarkPayload[] }
+  | { type: 'SYNC_BOOKMARKS_NOW'; platform: 'x' | 'linkedin' };
 
 export type ContentMessage =
+  | { type: 'SYNC_BOOKMARKS'; platform: 'x' | 'linkedin'; knownIds: string[]; maxItems?: number }
   | { type: 'SCAN_TWEETS'; filters: TweetFilters; excludeTweetIds: string[]; cooldownHandles: string[] }
   | { type: 'SCAN_MENTIONS'; excludeTweetIds: string[]; maxAgeHours: number }
   | { type: 'GET_FOLLOWER_COUNT'; handle: string }
@@ -316,12 +319,27 @@ export type ContentMessage =
   /** XRep is about to move its own tab: no "Leave site?" dialog for a composer it left text in. */
   | { type: 'ALLOW_LEAVE' };
 
+export interface BookmarkPayload {
+  platform: 'x' | 'linkedin';
+  postId: string;
+  postUrl: string;
+  authorName: string;
+  authorHandle: string;
+  rawText: string;
+  externalLinks?: string[];
+  savedAt?: string;
+}
+
+export type BookmarkSyncResult =
+  | { ok: true; items: BookmarkPayload[] }
+  | { ok: false; reason: 'logged_out' | 'challenge' | 'rate_limited' | 'error'; message: string };
+
 export interface DesktopJob {
   id: string;
   accountId: string;
   accountLabel: string;
   platform: 'x' | 'linkedin';
-  action: 'PUBLISH_POST' | 'PUBLISH_REPLY' | 'SCAN_FEED';
+  action: 'PUBLISH_POST' | 'PUBLISH_REPLY' | 'SCAN_FEED' | 'SYNC_BOOKMARKS';
   text: string;
   targetUrl?: string;
   dryRun: boolean;

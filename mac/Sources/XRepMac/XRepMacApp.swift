@@ -8,6 +8,8 @@ extension Notification.Name {
     static let xrepOpenReview = Notification.Name("xrep.openReview")
     /// Opens Review & Send on its Scheduled tab.
     static let xrepOpenScheduled = Notification.Name("xrep.openScheduled")
+    /// Opens Write (StudioView) after sending a bookmark idea.
+    static let xrepOpenWrite = Notification.Name("xrep.openWrite")
 }
 
 @main
@@ -85,6 +87,7 @@ struct MainContentView: View {
                 Label("Dashboard", systemImage: "square.grid.2x2").tag("dashboard")
                 Label("Write", systemImage: "square.and.pencil").tag("studio")
                 Label("Review & Send (\(store.draftsToReview.count))", systemImage: "tray.and.arrow.up").tag("queue")
+                Label("Bookmarks (\(store.bookmarks.count))", systemImage: "bookmark").tag("bookmarks")
                 Label("Settings", systemImage: "gearshape").tag("settings")
                 Label("Logs (\(store.debugLogs.count))", systemImage: "ladybug").tag("debug")
             }
@@ -98,6 +101,9 @@ struct MainContentView: View {
             .onReceive(NotificationCenter.default.publisher(for: .xrepOpenScheduled)) { _ in
                 store.reviewTab = .scheduled
                 selectedTab = "queue"
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .xrepOpenWrite)) { _ in
+                selectedTab = "studio"
             }
             .navigationSplitViewColumnWidth(min: 205, ideal: 225)
         } detail: {
@@ -132,6 +138,8 @@ struct MainContentView: View {
                     GrowthView(store: store)
                 case "queue":
                     QueueView(store: store)
+                case "bookmarks":
+                    BookmarksView(store: store)
                 case "accounts":
                     AccountsView(store: store)
                 case "settings":

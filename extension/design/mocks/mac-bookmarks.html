@@ -1,0 +1,487 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>XRep Studio — Bookmarks (SwiftUI Match)</title>
+<style>
+  :root {
+    --win-bg: #ececec;
+    --sidebar-bg: rgba(236, 236, 236, 0.92);
+    --sidebar-sel: rgba(0, 0, 0, 0.08);
+    --content-bg: #f6f6f6;
+    --card-bg: #ffffff;
+    --groupbox-bg: rgba(0, 0, 0, 0.025);
+    --line: rgba(0, 0, 0, 0.10);
+    --text: #1d1d1f;
+    --muted: #6e6e73;
+    --accent: #007aff;
+    --green: #28cd41;
+    --orange: #ff9500;
+    --x-pill-bg: rgba(0, 122, 255, 0.16);
+    --x-pill-fg: #0062cc;
+    --li-pill-bg: rgba(88, 86, 214, 0.20);
+    --li-pill-fg: #4b49b6;
+    --seg-bg: rgba(0, 0, 0, 0.06);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --win-bg: #1e1e1e;
+      --sidebar-bg: #252526;
+      --sidebar-sel: rgba(255, 255, 255, 0.11);
+      --content-bg: #1e1e1e;
+      --card-bg: #272729;
+      --groupbox-bg: rgba(255, 255, 255, 0.04);
+      --line: rgba(255, 255, 255, 0.11);
+      --text: #f5f5f7;
+      --muted: #98989d;
+      --accent: #0a84ff;
+      --green: #30d158;
+      --orange: #ff9f0a;
+      --x-pill-bg: rgba(10, 132, 255, 0.22);
+      --x-pill-fg: #64b5ff;
+      --li-pill-bg: rgba(94, 92, 230, 0.26);
+      --li-pill-fg: #9c9aff;
+      --seg-bg: rgba(255, 255, 255, 0.08);
+    }
+  }
+  :root[data-theme="dark"] {
+    --win-bg: #1e1e1e;
+    --sidebar-bg: #252526;
+    --sidebar-sel: rgba(255, 255, 255, 0.11);
+    --content-bg: #1e1e1e;
+    --card-bg: #272729;
+    --groupbox-bg: rgba(255, 255, 255, 0.04);
+    --line: rgba(255, 255, 255, 0.11);
+    --text: #f5f5f7;
+    --muted: #98989d;
+    --accent: #0a84ff;
+    --green: #30d158;
+    --orange: #ff9f0a;
+    --x-pill-bg: rgba(10, 132, 255, 0.22);
+    --x-pill-fg: #64b5ff;
+    --li-pill-bg: rgba(94, 92, 230, 0.26);
+    --li-pill-fg: #9c9aff;
+    --seg-bg: rgba(255, 255, 255, 0.08);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 20px;
+    background: var(--win-bg);
+    color: var(--text);
+    font: 13px/1.4 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+  }
+
+  /* macOS Window Frame (XRep Studio, minWidth 920) */
+  .mac-window {
+    max-width: 1180px;
+    min-height: 700px;
+    margin: 0 auto;
+    border-radius: 12px;
+    border: 1px solid var(--line);
+    background: var(--content-bg);
+    box-shadow: 0 18px 48px rgba(0, 0, 0, 0.22);
+    display: grid;
+    grid-template-columns: 220px 1fr;
+    overflow: hidden;
+  }
+  @media (max-width: 780px) { .mac-window { grid-template-columns: 1fr; } }
+
+  /* NavigationSplitView Sidebar */
+  .sidebar {
+    background: var(--sidebar-bg);
+    border-right: 1px solid var(--line);
+    padding: 12px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .traffic { display: flex; gap: 7px; padding: 2px 6px 14px; }
+  .tl { width: 12px; height: 12px; border-radius: 999px; }
+  .tl.r { background: #ff5f57; } .tl.y { background: #febc2e; } .tl.g { background: #28c840; }
+
+  .sb-item {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 7px 10px;
+    border-radius: 7px;
+    font-size: 13px;
+    color: var(--text);
+    cursor: pointer;
+    border: 0;
+    background: transparent;
+    text-align: left;
+    width: 100%;
+  }
+  .sb-item:hover { background: var(--sidebar-sel); }
+  .sb-item.active { background: var(--sidebar-sel); font-weight: 600; }
+  .sb-ico { width: 16px; text-align: center; color: var(--accent); font-size: 13px; }
+  .sb-spacer { flex: 1; }
+
+  /* Detail Pane */
+  .detail { display: flex; flex-direction: column; min-width: 0; }
+
+  /* Top Bridge Bar (matches MainContentView detail header) */
+  .bridge-bar {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 16px;
+    border-bottom: 1px solid var(--line);
+    font-size: 11.5px;
+    color: var(--muted);
+  }
+  .dot { width: 8px; height: 8px; border-radius: 999px; display: inline-block; }
+  .dot.green { background: var(--green); }
+  .dot.orange { background: var(--orange); }
+  .bridge-bar .right { margin-left: auto; }
+
+  /* ScrollView content (matches DashboardView & QueueView) */
+  .scroll { padding: 20px; max-width: 1100px; display: grid; gap: 14px; }
+
+  .page-header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  .page-title { font-size: 26px; font-weight: 700; letter-spacing: -0.02em; margin: 0; }
+  .dots-row { display: flex; align-items: center; gap: 14px; font-size: 11.5px; color: var(--muted); }
+  .dot-lbl { display: inline-flex; align-items: center; gap: 5px; }
+
+  /* StatCard Grid (matches DashboardView LazyVGrid) */
+  .stat-grid { display: grid; gap: 12px; grid-template-columns: repeat(4, 1fr); }
+  @media (max-width: 900px) { .stat-grid { grid-template-columns: repeat(2, 1fr); } }
+  .stat-card {
+    background: var(--card-bg);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 12px;
+    display: grid;
+    gap: 4px;
+  }
+  .stat-head { display: flex; justify-content: space-between; align-items: center; font-size: 11.5px; color: var(--muted); }
+  .stat-val { font-size: 24px; font-weight: 700; font-family: -apple-system, BlinkMacSystemFont, "SF Pro Rounded", sans-serif; }
+  .stat-note { font-size: 11.5px; color: var(--muted); }
+
+  /* Banner (matches QueueView banner) */
+  .banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 12px;
+    border-radius: 8px;
+    background: var(--seg-bg);
+    flex-wrap: wrap;
+  }
+  .banner-title { font-weight: 600; font-size: 13.5px; }
+  .banner-sub { font-size: 11.5px; color: var(--muted); }
+
+  /* Controls Row: Segmented Picker + Category Picker + Search */
+  .controls-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .seg-picker {
+    display: inline-flex;
+    background: var(--seg-bg);
+    padding: 2px;
+    border-radius: 7px;
+  }
+  .seg-picker button {
+    border: 0;
+    background: transparent;
+    color: var(--text);
+    padding: 4px 11px;
+    border-radius: 5px;
+    font: inherit;
+    font-size: 12px;
+    cursor: pointer;
+  }
+  .seg-picker button.active {
+    background: var(--card-bg);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.14);
+    font-weight: 600;
+  }
+  .mac-select, .mac-search {
+    padding: 5px 10px;
+    border-radius: 6px;
+    border: 1px solid var(--line);
+    background: var(--card-bg);
+    color: var(--text);
+    font: inherit;
+    font-size: 12.5px;
+  }
+  .mac-search { flex: 1; min-width: 180px; }
+
+  /* Native Buttons */
+  .btn {
+    border: 1px solid var(--line);
+    background: var(--card-bg);
+    color: var(--text);
+    border-radius: 6px;
+    padding: 5px 11px;
+    font: inherit;
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+  }
+  .btn:hover { filter: brightness(0.96); }
+  .btn.prominent {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #fff;
+    font-weight: 600;
+  }
+  .btn.sm { padding: 3px 8px; font-size: 11.5px; }
+
+  /* GroupBox Bookmark Cards (matches QueueView.draftCard) */
+  .groupbox-list { display: grid; gap: 10px; }
+  .groupbox {
+    background: var(--groupbox-bg);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 12px;
+    display: grid;
+    gap: 8px;
+  }
+  .gb-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .capsule {
+    font-size: 11px;
+    font-weight: 700;
+    padding: 2px 8px;
+    border-radius: 999px;
+  }
+  .capsule.x { background: var(--x-pill-bg); color: var(--x-pill-fg); }
+  .capsule.li { background: var(--li-pill-bg); color: var(--li-pill-fg); }
+  .capsule.cat { background: var(--seg-bg); color: var(--text); font-weight: 500; }
+  .capsule.intent { background: rgba(255, 149, 0, 0.16); color: var(--orange); font-weight: 600; }
+  .gb-author { font-weight: 600; font-size: 13.5px; }
+  .gb-time { margin-left: auto; font-size: 11.5px; color: var(--muted); }
+  .gb-summary { font-size: 13px; line-height: 1.45; }
+  .gb-raw {
+    font-size: 12px;
+    color: var(--muted);
+    padding: 8px 10px;
+    background: var(--card-bg);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+  }
+  .gb-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .gb-tags { font-size: 11.5px; color: var(--muted); margin-right: auto; }
+</style>
+</head>
+<body>
+
+<div class="mac-window">
+  <!-- NavigationSplitView Sidebar (matches XRepMacApp.swift) -->
+  <aside class="sidebar">
+    <div class="traffic">
+      <span class="tl r"></span><span class="tl y"></span><span class="tl g"></span>
+    </div>
+    <button class="sb-item"><span class="sb-ico">⊞</span> Dashboard</button>
+    <button class="sb-item"><span class="sb-ico">✎</span> Write</button>
+    <button class="sb-item"><span class="sb-ico">📥</span> Review &amp; Send (3)</button>
+    <button class="sb-item active"><span class="sb-ico">🔖</span> Bookmarks (<span id="sb-count">4</span>)</button>
+    <button class="sb-item"><span class="sb-ico">⚙</span> Settings</button>
+    <button class="sb-item"><span class="sb-ico">🐞</span> Logs (12)</button>
+    <div class="sb-spacer"></div>
+    <button class="sb-item" onclick="toggleTheme()"><span class="sb-ico">◐</span> Toggle Light/Dark</button>
+  </aside>
+
+  <!-- Detail Pane -->
+  <section class="detail">
+    <!-- Top Bridge Bar -->
+    <div class="bridge-bar">
+      <span class="dot green"></span>
+      <span>Bridge Live · 127.0.0.1:4789</span>
+      <span style="color:var(--green)">· Chrome Connected</span>
+      <span class="right" id="status-msg">4 bookmarks enriched · 0 platform warnings</span>
+    </div>
+
+    <div class="scroll">
+      <!-- Page Header (matches DashboardView) -->
+      <div class="page-header">
+        <h1 class="page-title">Bookmarks</h1>
+        <div class="dots-row">
+          <span class="dot-lbl"><span class="dot green"></span> Chrome</span>
+          <span class="dot-lbl"><span class="dot green"></span> Claude</span>
+          <span class="dot-lbl"><span class="dot green"></span> X Sync</span>
+          <span class="dot-lbl"><span class="dot orange"></span> LinkedIn Sync</span>
+        </div>
+      </div>
+
+      <!-- 4 StatCards (matches DashboardView) -->
+      <div class="stat-grid">
+        <div class="stat-card">
+          <div class="stat-head"><span>Total saved</span><span>🔖</span></div>
+          <div class="stat-val">210</div>
+          <div class="stat-note">X 142 · LinkedIn 68</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-head"><span>Enriched</span><span>✨</span></div>
+          <div class="stat-val">206</div>
+          <div class="stat-note">4 waiting for Claude</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-head"><span>Post ideas</span><span>💡</span></div>
+          <div class="stat-val">19</div>
+          <div class="stat-note">ready to send to Write</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-head"><span>Last sync</span><span>🕒</span></div>
+          <div class="stat-val">12m</div>
+          <div class="stat-note">incremental · safe DOM</div>
+        </div>
+      </div>
+
+      <!-- Banner (matches QueueView) -->
+      <div class="banner">
+        <div>
+          <div class="banner-title">Extension-captured bookmarks · Zero cookie scraping</div>
+          <div class="banner-sub">Chrome captures Save/Bookmark clicks automatically, or runs a paced scroll sync on your bookmarks page.</div>
+        </div>
+        <div style="display:flex;gap:8px">
+          <button class="btn" onclick="alert('Runs ClaudeService on pending bookmarks (Keychain key).')">Enrich 4 pending</button>
+          <button class="btn prominent" onclick="alert('Queues a paced DOM sync job for Chrome on x.com/i/bookmarks or linkedin.com/my-items/saved-posts/')">Sync via Chrome</button>
+        </div>
+      </div>
+
+      <!-- Segmented Picker + Category + Search -->
+      <div class="controls-row">
+        <div class="seg-picker" id="platform-seg">
+          <button class="active" onclick="setPlatform('all', this)">All  4</button>
+          <button onclick="setPlatform('x', this)">X  2</button>
+          <button onclick="setPlatform('li', this)">LinkedIn  2</button>
+        </div>
+        <select class="mac-select" id="cat-select" onchange="renderList()">
+          <option value="All">All Categories</option>
+          <option value="AI & Agents">AI &amp; Agents</option>
+          <option value="Engineering">Engineering</option>
+          <option value="Growth & GTM">Growth &amp; GTM</option>
+          <option value="Design">Design</option>
+        </select>
+        <select class="mac-select" id="intent-select" onchange="renderList()">
+          <option value="All">All Intents</option>
+          <option value="To Try">To Try</option>
+          <option value="Post Idea">Post Idea</option>
+          <option value="Reference">Reference</option>
+        </select>
+        <input class="mac-search" id="search-input" type="search" placeholder="Search summaries, authors, tags..." oninput="renderList()">
+      </div>
+
+      <!-- GroupBox List (matches QueueView.draftCard) -->
+      <div class="groupbox-list" id="bookmark-list"></div>
+    </div>
+  </section>
+</div>
+
+<script>
+const ITEMS = [
+  {
+    id: "1",
+    platform: "x",
+    accountLabel: "X",
+    author: "Simon Willison (@simonw)",
+    savedAt: "2h ago",
+    category: "AI & Agents",
+    intent: "To Try",
+    tags: ["#sqlite", "#local-first", "#search"],
+    summary: "Local-first semantic search using SQLite FTS5 + sqlite-vec (<5ms on Apple Silicon) with zero external vector DB.",
+    raw: "You really don't need a hosted vector database for <100k personal notes or bookmarks. SQLite FTS5 + sqlite-vec runs in <5ms locally on Apple Silicon...",
+    link: "github.com/asg017/sqlite-vec"
+  },
+  {
+    id: "2",
+    platform: "li",
+    accountLabel: "LinkedIn",
+    author: "Elena Verna · VP Growth",
+    savedAt: "Yesterday",
+    category: "Growth & GTM",
+    intent: "Post Idea",
+    tags: ["#plg", "#onboarding", "#activation"],
+    summary: "Reverse-trials outperform hard paywalls for dev tools: users need an 'aha' moment before seeing limits.",
+    raw: "Most dev tools ask for a credit card before the user has even connected their repo. When we switched to a 14-day reverse trial, activation jumped 28%...",
+    link: null
+  },
+  {
+    id: "3",
+    platform: "x",
+    accountLabel: "X",
+    author: "Andrej Karpathy (@karpathy)",
+    savedAt: "3d ago",
+    category: "Engineering",
+    intent: "Reference",
+    tags: ["#llm", "#evals", "#json"],
+    summary: "Reliable LLM extraction checklist: strict JSON schema, temperature=0, and a 50-item golden eval set.",
+    raw: "If your LLM categorization drifts over time, stop tweaking prompts blindly. Build a 50-item golden set first, lock temperature=0...",
+    link: null
+  },
+  {
+    id: "4",
+    platform: "li",
+    accountLabel: "LinkedIn",
+    author: "Josh Comeau · UI Engineer",
+    savedAt: "5d ago",
+    category: "Design",
+    intent: "Reference",
+    tags: ["#css", "#dark-mode"],
+    summary: "Stepping dark-mode surfaces from #1e1e1e canvas to #272729 cards with subtle 1px borders avoids harsh contrast.",
+    raw: "Stop using pure black #000000 in dark mode. Stepping up from canvas to elevated surfaces with subtle borders gives depth...",
+    link: "joshwcomeau.com/css/dark-mode"
+  }
+];
+
+let platformFilter = "all";
+
+function toggleTheme() {
+  const r = document.documentElement;
+  r.dataset.theme = r.dataset.theme === "dark" ? "light" : "dark";
+}
+
+function setPlatform(p, btn) {
+  platformFilter = p;
+  document.querySelectorAll("#platform-seg button").forEach(b => b.classList.remove("active"));
+  btn.classList.add("active");
+  renderList();
+}
+
+function renderList() {
+  const cat = document.getElementById("cat-select").value;
+  const intent = document.getElementById("intent-select").value;
+  const q = document.getElementById("search-input").value.trim().toLowerCase();
+
+  const filtered = ITEMS.filter(it => {
+    if (platformFilter !== "all" && it.platform !== platformFilter) return false;
+    if (cat !== "All" && it.category !== cat) return false;
+    if (intent !== "All" && it.intent !== intent) return false;
+    if (q && !`${it.author} ${it.summary} ${it.raw} ${it.tags.join(" ")}`.toLowerCase().includes(q)) return false;
+    return true;
+  });
+
+  const el = document.getElementById("bookmark-list");
+  if (!filtered.length) {
+    el.innerHTML = `<div style="color:var(--muted);padding:12px 0">No bookmarks match these filters.</div>`;
+    return;
+  }
+
+  el.innerHTML = filtered.map(it => `
+    <div class="groupbox">
+      <div class="gb-top">
+        <span class="capsule ${it.platform}">${it.accountLabel}</span>
+        <span class="gb-author">${it.author}</span>
+        <span class="capsule cat">${it.category}</span>
+        <span class="capsule intent">${it.intent}</span>
+        <span class="gb-time">${it.savedAt}</span>
+      </div>
+      <div class="gb-summary">${it.summary}</div>
+      <div class="gb-raw">${it.raw}${it.link ? ` <span style="color:var(--accent)">· ↗ ${it.link}</span>` : ""}</div>
+      <div class="gb-actions">
+        <span class="gb-tags">${it.tags.join("  ")}</span>
+        <button class="btn sm" onclick="alert('Opens original post in Chrome')">Open</button>
+        <button class="btn sm" onclick="alert('Re-runs Claude enrichment')">Re-enrich</button>
+        <button class="btn sm prominent" onclick="alert('Sends bookmark takeaway to Write tab as a Post Idea')">Send to Write</button>
+      </div>
+    </div>
+  `).join("");
+}
+
+renderList();
+</script>
+</body>
+</html>
