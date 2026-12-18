@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Interview me mock</title>
+<style>
+  :root {
+    --bg: #f6f6f6; --box: rgba(0,0,0,.03); --line: rgba(0,0,0,.12); --text: #1d1d1f; --muted: #6e6e73;
+    --accent: #007aff; --green: #1f9d3a; --orange: #c76a00; --soft: rgba(0,122,255,.1); --note: #fff7e0; --field: #fff;
+  }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+    --bg: #1e1e1e; --box: rgba(255,255,255,.04); --line: rgba(255,255,255,.12); --text: #f5f5f7; --muted: #98989d;
+    --accent: #0a84ff; --green: #30d158; --orange: #ff9f0a; --soft: rgba(10,132,255,.18); --note: #3a3320; --field: #2a2a2c;
+  } }
+  :root[data-theme="dark"] {
+    --bg: #1e1e1e; --box: rgba(255,255,255,.04); --line: rgba(255,255,255,.12); --text: #f5f5f7; --muted: #98989d;
+    --accent: #0a84ff; --green: #30d158; --orange: #ff9f0a; --soft: rgba(10,132,255,.18); --note: #3a3320; --field: #2a2a2c;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 16px; background: var(--bg); color: var(--text); font: 13px -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif; }
+  h1 { font-size: 20px; margin: 0 0 4px; } h2 { font-size: 15px; margin: 28px 0 8px; } h3 { font-size: 13px; margin: 0 0 6px; }
+  .lede { color: var(--muted); margin: 0 0 12px; max-width: 860px; }
+  .frame { border: 1px solid var(--line); border-radius: 10px; padding: 14px; max-width: 860px; display: flex; flex-direction: column; gap: 10px; }
+  .steps span { font-size: 11px; font-weight: 700; border: 1px solid var(--line); border-radius: 10px; padding: 1px 8px; color: var(--muted); margin-right: 4px; }
+  .steps span.on { color: var(--accent); border-color: var(--accent); }
+  .field { background: var(--field); border: 1px solid var(--line); border-radius: 6px; padding: 7px 9px; color: var(--muted); }
+  .field.filled { color: var(--text); }
+  .row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .lbl { font-size: 12px; color: var(--muted); }
+  .chip { font-size: 12px; border: 1px solid var(--line); border-radius: 12px; padding: 2px 9px; }
+  .chip.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .pick { font-size: 12px; border: 1px solid var(--line); border-radius: 5px; padding: 2px 8px; }
+  .sp { flex: 1; }
+  .btn { border: 1px solid var(--line); border-radius: 6px; padding: 4px 10px; font-size: 12px; background: var(--field); }
+  .btn.pri { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  .link { color: var(--accent); font-size: 12px; }
+  .panel { background: var(--box); border: 1px solid var(--line); border-radius: 8px; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+  .q { background: var(--soft); border-radius: 8px; padding: 8px 10px; }
+  .q small, .meta { color: var(--muted); font-size: 11px; }
+  .a { margin-left: 24px; border-left: 2px solid var(--line); padding-left: 8px; }
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  ul { margin: 0; padding-left: 18px; } li { margin: 3px 0; }
+  .ok { color: var(--green); font-weight: 600; } .guess { color: var(--orange); font-weight: 600; }
+  .x { color: var(--muted); font-size: 11px; margin-left: 4px; }
+  .idea { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; display: flex; gap: 8px; align-items: flex-start; }
+  .idea.on { border-color: var(--accent); background: var(--soft); }
+  .box { width: 14px; height: 14px; border: 1px solid var(--muted); border-radius: 3px; margin-top: 2px; flex: none; }
+  .idea.on .box { background: var(--accent); border-color: var(--accent); }
+  .new { outline: 2px dashed var(--green); outline-offset: 3px; }
+  .notes { background: var(--note); border-radius: 8px; padding: 10px 14px; max-width: 860px; margin-top: 10px; }
+  @media (max-width: 640px) { .cols { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<h1>Write: "Interview me"</h1>
+<p class="lede">Claude asks you about one real moment first, then suggests post questions built only from what you said. Green dashed = new.</p>
+
+<h2>Before (Write · step 1 Plan, today)</h2>
+<div class="frame">
+  <div class="steps"><span class="on">1 Plan</span><span>2 Angles</span><span>3 Drafts</span><span>4 Schedule</span></div>
+  <div class="field">What is it about? e.g. DPDP is coming in. Will people take privacy seriously?</div>
+  <div class="row"><span class="lbl">Who posts</span><span class="chip on">X · Personal</span><span class="chip">LinkedIn · Personal</span><span class="link">+ Add account</span></div>
+  <div class="row"><span class="lbl">How many</span><span class="chip on">1 post</span><span class="chip">7 days</span><span class="chip">10 days</span><span class="chip">20 days</span><span class="chip">30 days</span></div>
+  <div class="row"><span class="pick">Ideas from: Mix ▾</span><span class="pick">Style: Mixed ▾</span><span class="sp"></span><span class="btn pri">Suggest 1 angle →</span></div>
+  <div class="meta">Claude reads your repos and notes and writes angles on its own; it can guess details you never said.</div>
+</div>
+
+<h2>After · A. A second button next to Suggest</h2>
+<div class="frame">
+  <div class="steps"><span class="on">1 Plan</span><span>2 Angles</span><span>3 Drafts</span><span>4 Schedule</span></div>
+  <div class="field">What is it about? (optional for an interview) e.g. the bookmark sync bug</div>
+  <div class="row"><span class="lbl">Who posts</span><span class="chip on">X · Personal</span><span class="chip">LinkedIn · Personal</span></div>
+  <div class="row"><span class="lbl">How many</span><span class="chip on">1 post</span><span class="chip">7 days</span><span class="chip">10 days</span></div>
+  <div class="row"><span class="pick">Ideas from: Mix ▾</span><span class="pick">Style: Mixed ▾</span><span class="sp"></span>
+    <span class="btn new">🎙 Interview me</span><span class="btn pri">Suggest 1 angle →</span></div>
+  <div class="meta new">Interview me: Claude asks up to 4 short questions about one real moment · Haiku · about 1¢</div>
+</div>
+
+<h2>After · B. The interview (replaces the setup while it runs)</h2>
+<div class="frame new">
+  <div class="steps"><span class="on">1 Interview</span><span>2 Angles</span><span>3 Drafts</span><span>4 Schedule</span></div>
+  <div class="panel">
+    <div class="q">Q1 · What happened this week that surprised you while building?<br><small>Based on: your recent work in xrep (bookmark sync)</small></div>
+    <div class="a">The LinkedIn sync said "0 scanned" every time even though the page was full of posts.</div>
+    <div class="q">Q2 · What did you check first, and what turned out to be the real cause?</div>
+    <div class="a">I thought the button was broken. It was running — it just read the page before it finished loading.</div>
+    <div class="q">Q3 · What would someone new to Chrome extensions miss here?</div>
+    <div class="field filled">They'd trust "page loaded" — but the site keeps drawing posts after that.|</div>
+    <div class="row"><span class="link">Skip this question</span><span class="sp"></span><span class="meta">Q3 of 4</span><span class="btn">Enough — suggest posts</span><span class="btn pri">Answer →</span></div>
+  </div>
+  <div class="row"><span class="link">Cancel interview</span></div>
+</div>
+
+<h2>After · C. Check what Claude understood, then pick</h2>
+<div class="frame new">
+  <div class="steps"><span class="on">1 Interview ✓</span><span class="on">2 Angles</span><span>3 Drafts</span><span>4 Schedule</span></div>
+  <div class="cols">
+    <div class="panel">
+      <h3 class="ok">✓ What you told me</h3>
+      <ul>
+        <li>The sync reported 0 scanned on a full page <span class="x">✕</span></li>
+        <li>You first thought the button was broken <span class="x">✕</span></li>
+        <li>It read the page before it finished loading <span class="x">✕</span></li>
+      </ul>
+    </div>
+    <div class="panel">
+      <h3 class="guess">? What I guessed (not used unless you keep it)</h3>
+      <ul>
+        <li>This is common in browser automation <span class="link">Keep</span></li>
+        <li>It took you a few hours to find <span class="link">Keep</span></li>
+      </ul>
+    </div>
+  </div>
+  <h3>Pick post questions (1–3)</h3>
+  <div class="idea on"><div class="box"></div><div><b>Why "page loaded" doesn't mean the page is ready</b><br><span class="meta">From: Q2, Q3 · for builders writing browser automation</span></div></div>
+  <div class="idea"><div class="box"></div><div><b>The bug that looked like a broken button</b><br><span class="meta">From: Q1, Q2 · a short story post</span></div></div>
+  <div class="idea"><div class="box"></div><div><b>What I check first now when a scraper returns zero</b><br><span class="meta">From: Q2 · a practical tip</span></div></div>
+  <div class="row"><span class="link">Interview me again</span><span class="sp"></span><span class="btn pri">Use 1 as angle → Drafts</span></div>
+</div>
+
+<div class="notes">
+  <ul>
+    <li><b>Where it lives:</b> one new button in Write step 1, beside "Suggest angles". Nothing else on the page moves.</li>
+    <li><b>The interview:</b> up to 4 questions, one at a time, about one specific moment (taken from your topic, or from recent repo work if the topic is empty). You can skip any question or stop early.</li>
+    <li><b>Check step:</b> facts you said and things Claude guessed are listed apart. Only the left list goes into the drafts unless you press Keep. You can remove any line.</li>
+    <li><b>Drafts:</b> the chosen questions become angles and go through the usual Drafts → Schedule. The draft prompt gets one rule: use only what you confirmed; no invented numbers, users or results.</li>
+    <li><b>Multi-day plans:</b> the interview fills up to 3 posts; the remaining days use "Ideas from" as today.</li>
+    <li><b>Cost:</b> Claude Haiku, about 5 short calls, around 1¢ per interview. Answers are kept with the plan so a reopened app doesn't lose them.</li>
+  </ul>
+</div>
+</body>
+</html>

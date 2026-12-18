@@ -39,6 +39,17 @@ async function saveDesktopBridgeStatus(status: DesktopBridgeStatus): Promise<voi
  * window, else a new background tab. It used to take the first x.com tab found, which could be the
  * owner's, and navigate their page away (Dec 17 2026).
  */
+/** Polls (400 ms each) to wait for the tab to reach the new path before accepting another page. */
+const OLD_PAGE_GRACE_POLLS = 5;
+
+function pathOf(url: string): string {
+  try {
+    return new URL(url).pathname.replace(/\/+$/, '');
+  } catch {
+    return '';
+  }
+}
+
 export async function openOrUpdateTargetTab(url: string): Promise<number> {
   const stats = await getStoredStats().catch(() => undefined);
   let tabId: number | undefined;
@@ -61,9 +72,13 @@ export async function openOrUpdateTargetTab(url: string): Promise<number> {
     tabId = created.id;
   }
 
+  // Right after an update the tab can still report the old page as complete; wait for the new path
+  // (a few polls, in case the site redirects elsewhere).
+  const wantPath = pathOf(url);
   for (let i = 0; i < 20; i++) {
     const tab = await chrome.tabs.get(tabId);
-    if (tab.status === 'complete') break;
+    const onTarget = !wantPath || pathOf(tab.url ?? tab.pendingUrl ?? '') === wantPath;
+    if (tab.status === 'complete' && (onTarget || i >= OLD_PAGE_GRACE_POLLS)) break;
     await sleep(400);
   }
   await sleep(1800);
@@ -207,7 +222,9 @@ export async function runBookmarkSyncForPlatform(
   return {
     ok: true,
     added: ingest.added,
-    message: `Synced ${ingest.added} new ${platform === 'x' ? 'X' : 'LinkedIn'} bookmark(s) (${res.items.length} scanned).`,
+    message:
+      `Synced ${ingest.added} new ${platform === 'x' ? 'X' : 'LinkedIn'} bookmark(s) (${res.items.length} scanned).` +
+      (res.note ? ` Found ${res.note}.` : ''),
   };
 }
 

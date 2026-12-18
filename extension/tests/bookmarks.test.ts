@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest';
 import {
+  collectVisibleBookmarks,
+  syncBookmarksOnPage,
   extractLinkedInBookmarkFromElement,
   extractXBookmarkFromArticle,
 } from '../src/content/bookmarks';
@@ -45,6 +47,42 @@ describe('Bookmark collector extension', () => {
     expect(item?.authorName).toBe('Elena Verna');
     expect(item?.authorHandle).toBe('VP Growth');
     expect(item?.rawText).toContain('Reverse trials');
+  });
+
+  it('finds LinkedIn saved posts by their post links when the page has no data-urn cards', () => {
+    document.body.innerHTML = `
+      <ul>
+        <li><div class="x1"><a href="https://www.linkedin.com/in/elena/">Elena Verna</a>
+          <p>Reverse trials beat hard paywalls.</p>
+          <a href="https://www.linkedin.com/feed/update/urn:li:activity:111/">open</a>
+          <a href="https://www.linkedin.com/feed/update/urn:li:activity:111/">see more</a></div></li>
+        <li><div data-chameleon-result-urn="urn:li:activity:222"><p>Ship small, ship often.</p>
+          <a href="https://www.linkedin.com/feed/update/urn:li:activity:222/">open</a></div></li>
+      </ul>`;
+    const items = collectVisibleBookmarks('linkedin');
+    expect(items.map((i) => i.postId)).toEqual(['urn:li:activity:111', 'urn:li:activity:222']);
+    expect(items[0].rawText).toContain('Reverse trials');
+  });
+
+  it('waits for X posts that render after the page loads', async () => {
+    document.body.innerHTML = '';
+    setTimeout(() => {
+      document.body.innerHTML = `<article data-testid="tweet">
+        <div data-testid="User-Name">Ana @ana</div>
+        <a href="/ana/status/42"><time datetime="2026-12-18T05:00:00Z">1h</time></a>
+        <div data-testid="tweetText">Late post</div></article>`;
+    }, 700);
+    window.scrollBy = vi.fn() as unknown as typeof window.scrollBy;
+    const res = await syncBookmarksOnPage('x', [], 1, 3000);
+    expect(res.ok && res.items.map((i) => i.postId)).toEqual(['42']);
+  });
+
+  it('says what the page held when no posts ever appear', async () => {
+    document.body.innerHTML = '<article><div>Ad, no text</div></article>';
+    const res = await syncBookmarksOnPage('x', [], 60, 600);
+    expect(res.ok).toBe(true);
+    expect(res.ok && res.items).toEqual([]);
+    expect(res.ok && res.note).toMatch(/no readable posts .*\(1 post blocks seen\)/);
   });
 
   it('sends captured bookmarks to Mac bridge and fetches known IDs', async () => {

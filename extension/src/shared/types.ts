@@ -331,7 +331,7 @@ export interface BookmarkPayload {
 }
 
 export type BookmarkSyncResult =
-  | { ok: true; items: BookmarkPayload[] }
+  | { ok: true; items: BookmarkPayload[]; note?: string }
   | { ok: false; reason: 'logged_out' | 'challenge' | 'rate_limited' | 'error'; message: string };
 
 export interface DesktopJob {

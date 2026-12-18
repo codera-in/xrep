@@ -19,7 +19,13 @@ struct StudioView: View {
                 ServiceIssuesBanner(store: store)
                 VStack(alignment: .leading, spacing: 10) {
                     steps
-                    if store.plan.rows.isEmpty { setup } else { summaryLine }
+                    if !store.plan.rows.isEmpty {
+                        summaryLine
+                    } else if let interview = store.plan.interview {
+                        InterviewPanel(store: store, interview: interview)
+                    } else {
+                        setup
+                    }
                 }
                 .padding(12)
                 .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
@@ -70,10 +76,13 @@ struct StudioView: View {
 
     private var steps: some View {
         let stage = store.planStage()
+        let interview = store.plan.rows.isEmpty ? store.plan.interview : nil
+        let first = interview == nil ? "Plan" : "Interview"
         return HStack(spacing: 6) {
-            ForEach([(1, "Plan"), (2, "Angles"), (3, "Drafts"), (4, "Schedule")], id: \.0) { n, name in
-                let done = stage.rawValue > n
-                let now = stage.rawValue == n || (stage == .schedule && n == 4)
+            ForEach([(1, first), (2, "Angles"), (3, "Drafts"), (4, "Schedule")], id: \.0) { n, name in
+                let summarized = interview?.isSummarized == true
+                let done = stage.rawValue > n || (summarized && n == 1)
+                let now = (stage.rawValue == n && !(summarized && n == 1)) || (stage == .schedule && n == 4) || (summarized && n == 2)
                 Text("\(n) \(name)\(done && !now ? " ✓" : "")")
                     .font(.caption2.bold())
                     .padding(.horizontal, 8).padding(.vertical, 2)
@@ -128,6 +137,10 @@ struct StudioView: View {
                 }
                 .fixedSize()
                 Spacer(minLength: 0)
+                Button("🎙 Interview me") { Task { await store.startInterview() } }
+                    .fixedSize()
+                    .disabled(busy || store.interviewBusy || store.plan.accountIds.isEmpty)
+                    .help("Claude asks up to \(AppStateStore.interviewMaxQuestions) short questions about one real moment · Haiku · about 1¢")
                 Button(busy ? "Suggesting…" : "Suggest \(plannedCount) angle\(plannedCount == 1 ? "" : "s") →") { run { await store.suggestAngles() } }
                     .buttonStyle(.borderedProminent)
                     .fixedSize()
@@ -136,6 +149,8 @@ struct StudioView: View {
             .font(.caption)
 
             ForEach(countLines, id: \.self) { Text($0).font(.caption).foregroundStyle(.secondary) }
+            Text("Interview me: Claude asks up to \(AppStateStore.interviewMaxQuestions) short questions about one real moment · Haiku · about 1¢")
+                .font(.caption).foregroundStyle(.secondary)
             Text(voiceLine).font(.caption).foregroundStyle(.secondary).lineLimit(2)
         }
     }

@@ -78,12 +78,14 @@ export function extractXBookmarkFromArticle(article: Element): BookmarkPayload |
 export function extractLinkedInBookmarkFromElement(el: Element): BookmarkPayload | null {
   const urn =
     el.getAttribute('data-urn') ||
+    el.getAttribute('data-chameleon-result-urn') ||
     el.getAttribute('data-id') ||
     el.querySelector('[data-urn]')?.getAttribute('data-urn') ||
+    el.querySelector('[data-chameleon-result-urn]')?.getAttribute('data-chameleon-result-urn') ||
     '';
 
   const postLink =
-    (el.querySelector('a[href*="/feed/update/"], a[href*="/posts/"]') as HTMLAnchorElement | null)?.href || '';
+    (el.querySelector(`${LINKEDIN_POST_LINK}, a[href*="/posts/"]`) as HTMLAnchorElement | null)?.href || '';
 
   let postId = urn;
   if (!postId && postLink) {
@@ -118,25 +120,78 @@ export function extractLinkedInBookmarkFromElement(el: Element): BookmarkPayload
   };
 }
 
-function collectVisibleBookmarks(platform: 'x' | 'linkedin'): BookmarkPayload[] {
-  if (platform === 'x') {
-    const articles = Array.from(document.querySelectorAll('article[data-testid="tweet"], article'));
-    return articles.map(extractXBookmarkFromArticle).filter((x): x is BookmarkPayload => Boolean(x));
+/** Links to a LinkedIn post; the saved-posts page renames its classes often, its post links stay. */
+const LINKEDIN_POST_LINK = 'a[href*="/feed/update/"]';
+/** How long the sync waits for the first post to render after the page opens. */
+export const SYNC_FIRST_POST_WAIT_MS = 15_000;
+const SYNC_POLL_MS = 500;
+
+/** One card per LinkedIn saved post: the list item (or result block) around each post link. */
+export function findLinkedInCards(root: ParentNode = document): Element[] {
+  const cards = new Set<Element>();
+  for (const el of Array.from(root.querySelectorAll('[data-urn], [data-chameleon-result-urn]'))) cards.add(el);
+  for (const a of Array.from(root.querySelectorAll(LINKEDIN_POST_LINK))) {
+    const card = a.closest('li, [data-chameleon-result-urn], [data-urn], .feed-shared-update-v2');
+    if (card) cards.add(card);
   }
-  const cards = Array.from(
-    document.querySelectorAll('[data-urn], .reusable-search__result-container, .entity-result, .feed-shared-update-v2'),
-  );
-  return cards.map(extractLinkedInBookmarkFromElement).filter((x): x is BookmarkPayload => Boolean(x));
+  // Keep the outermost card so a nested [data-urn] inside a list item is not counted twice.
+  // Page order matters: the sync stops at the first post it already has.
+  return Array.from(cards)
+    .filter((c) => !Array.from(cards).some((o) => o !== c && o.contains(c)))
+    .sort((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1));
+}
+
+function findXArticles(root: ParentNode = document): Element[] {
+  return Array.from(root.querySelectorAll('article'));
+}
+
+export function collectVisibleBookmarks(platform: 'x' | 'linkedin', root: ParentNode = document): BookmarkPayload[] {
+  if (platform === 'x') {
+    return findXArticles(root).map(extractXBookmarkFromArticle).filter((x): x is BookmarkPayload => Boolean(x));
+  }
+  const seen = new Set<string>();
+  return findLinkedInCards(root)
+    .map(extractLinkedInBookmarkFromElement)
+    .filter((x): x is BookmarkPayload => {
+      if (!x || seen.has(x.postId)) return false;
+      seen.add(x.postId);
+      return true;
+    });
+}
+
+/** Waits until the page shows at least one readable post, or the wait runs out. */
+async function waitForFirstPost(platform: 'x' | 'linkedin', waitMs: number): Promise<boolean> {
+  const until = Date.now() + waitMs;
+  while (Date.now() < until) {
+    if (collectVisibleBookmarks(platform).length > 0) return true;
+    await sleep(SYNC_POLL_MS);
+  }
+  return collectVisibleBookmarks(platform).length > 0;
+}
+
+/** What the page held when the sync found nothing, so the log says why. */
+export function describeEmptyPage(platform: 'x' | 'linkedin', root: ParentNode = document): string {
+  const path = typeof location !== 'undefined' ? location.pathname : '';
+  const blocks = platform === 'x' ? findXArticles(root).length : findLinkedInCards(root).length;
+  const noun = platform === 'x' ? 'post blocks' : 'saved-post cards';
+  return `no readable posts on ${path || 'the page'} (${blocks} ${noun} seen)`;
 }
 
 export async function syncBookmarksOnPage(
   platform: 'x' | 'linkedin',
   knownIds: string[],
   maxItems = 60,
+  firstPostWaitMs = SYNC_FIRST_POST_WAIT_MS,
 ): Promise<BookmarkSyncResult> {
   const initialIssue = detectPageIssue();
   if (initialIssue) {
     return { ok: false, reason: initialIssue.reason, message: initialIssue.message };
+  }
+  // The tab may report "loaded" before the bookmarks list draws; scrolling an empty page found nothing.
+  if (!(await waitForFirstPost(platform, firstPostWaitMs))) {
+    const issue = detectPageIssue();
+    if (issue) return { ok: false, reason: issue.reason, message: issue.message };
+    return { ok: true, items: [], note: describeEmptyPage(platform) };
   }
 
   const known = new Set(knownIds);

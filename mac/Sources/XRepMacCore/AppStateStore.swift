@@ -32,6 +32,7 @@ public final class AppStateStore: ObservableObject {
     @Published public var serviceIssues: [String: ServiceIssue] = [:]
     public var angleWriter: AngleWriter = AppStateStore.claudeAngleWriter
     public var planPostWriter: PlanPostWriter = AppStateStore.claudePlanPostWriter
+    public var interviewWriter: InterviewWriter = AppStateStore.claudeInterviewWriter
     public var imageBriefWriter: ImageBriefWriter = AppStateStore.claudeImageBriefWriter
     /// Sends Zernio requests. Tests put a fake here so they never reach zernio.com.
     public var zernioTransport: ZernioClient.Transport = ZernioClient.urlSessionTransport
@@ -61,6 +62,10 @@ public final class AppStateStore: ObservableObject {
     var bestTimeCache: [String: (at: Date, slots: [BestTimeSlot])] = [:]
     @Published public var bookmarks: [BookmarkItem] = []
     @Published public var bookmarksEnriching: Bool = false
+    @Published public var bookmarksTagging: Bool = false
+    @Published public var interviewBusy: Bool = false
+    /// After a failed Jev tagging run, the next one waits until this time.
+    var bookmarkTagRetryAt: Date?
     /// Drafts whose Zernio request is on the wire; a second Schedule click waits for the first.
     var zernioInFlight: Set<String> = []
     /// When the app started: the watchdog's "last heard" before the first poll.
@@ -107,6 +112,7 @@ public final class AppStateStore: ObservableObject {
         self.growthMetrics = Self.loadJSON([GrowthMetricEntry].self, from: self.baseDir.appendingPathComponent("growth.json")) ?? []
         self.repoCatalog = Self.loadJSON(RepoCatalog.self, from: self.baseDir.appendingPathComponent("repo-catalog.json")) ?? RepoCatalog()
         self.bookmarks = Self.loadJSON([BookmarkItem].self, from: self.baseDir.appendingPathComponent("bookmarks.json")) ?? []
+        if Self.cleanLinkedInHeaders(&self.bookmarks) > 0 { saveBookmarks() }
     }
 
     public static func defaultAccounts() -> [SocialAccountProfile] {
@@ -176,6 +182,7 @@ public final class AppStateStore: ObservableObject {
                 try? await Task.sleep(for: .seconds(15))
                 guard let self else { break }
                 self.processDueScheduledDrafts()
+                await self.tagUntaggedBookmarks()
                 await self.moveChromeJobsToZernio()
                 self.defaultCheckInToZernio()
                 await self.scheduleCheckInIfDue()

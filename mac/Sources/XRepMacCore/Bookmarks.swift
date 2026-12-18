@@ -31,6 +31,8 @@ public struct BookmarkItem: Codable, Sendable, Identifiable, Equatable {
     public var summary: String
     public var takeaway: String
     public var enrichmentStatus: BookmarkEnrichmentStatus
+    /// Jev topic tags (`BookmarkTopic` names); nil until Jev has tagged this bookmark.
+    public var topics: [String]?
 
     public init(
         platform: SocialPlatform,

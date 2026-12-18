@@ -42,12 +42,65 @@ extension AppStateStore {
         }
 
         if !newItems.isEmpty {
+            Self.cleanLinkedInHeaders(&newItems)
             bookmarks.insert(contentsOf: newItems, at: 0)
             saveBookmarks()
             statusMessage = "Saved \(added) new bookmark\(added == 1 ? "" : "s")"
             log(level: .info, source: "bookmarks", message: "Ingested \(added) new bookmark(s), skipped \(skipped) duplicate/empty.")
         }
         return (added, skipped)
+    }
+
+    /// Moves the "Status is offline Name • 2nd • Headline 3d •" header out of LinkedIn post text into
+    /// the author fields. Returns how many bookmarks changed.
+    @discardableResult
+    public static func cleanLinkedInHeaders(_ items: inout [BookmarkItem]) -> Int {
+        var changed = 0
+        for i in items.indices where items[i].platform == .linkedin {
+            guard let header = LinkedInHeader.split(items[i].rawText) else { continue }
+            items[i].authorName = header.name
+            items[i].authorHandle = header.headline
+            items[i].rawText = header.body
+            changed += 1
+        }
+        return changed
+    }
+
+    /// Pause after a failed Jev tagging run, so a bad key or outage is not retried every 15 seconds.
+    static let bookmarkTagRetrySeconds: TimeInterval = 600
+
+    /// Tags bookmarks Jev has not seen yet (one Jev call each). Runs from the scheduler, so new saves,
+    /// app start and older bookmarks are all covered. Quietly does nothing without a Jev key.
+    @discardableResult
+    public func tagUntaggedBookmarks(session: URLSession = .shared, now: Date = Date()) async -> Int {
+        guard !bookmarksTagging else { return 0 }
+        if let retry = bookmarkTagRetryAt, now < retry { return 0 }
+        let key = secrets.value("typesafeApiKey").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !key.isEmpty else { return 0 }
+        let untagged = Array(bookmarks.filter { $0.topics == nil }.prefix(BookmarkTagger.tagBatchSize))
+        guard !untagged.isEmpty else { return 0 }
+
+        bookmarksTagging = true
+        defer { bookmarksTagging = false }
+        var tagged = 0
+        for item in untagged {
+            do {
+                let topics = try await BookmarkTagger.tag(item, key: key, session: session)
+                recordJevUsage()
+                guard let idx = bookmarks.firstIndex(where: { $0.id == item.id }) else { continue }
+                bookmarks[idx].topics = topics
+                tagged += 1
+            } catch {
+                bookmarkTagRetryAt = now.addingTimeInterval(Self.bookmarkTagRetrySeconds)
+                log(level: .error, source: "bookmarks", message: "Jev tagging stopped: \(error.localizedDescription). Retrying in 10 min.")
+                break
+            }
+        }
+        if tagged > 0 {
+            saveBookmarks()
+            log(level: .info, source: "bookmarks", message: "Jev tagged \(tagged) bookmark(s).")
+        }
+        return tagged
     }
 
     public func knownBookmarkPostIds(platform: SocialPlatform? = nil, limit: Int = 200) -> [String] {
