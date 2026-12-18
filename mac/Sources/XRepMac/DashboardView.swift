@@ -19,10 +19,9 @@ struct DashboardView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 header
-                ServiceIssuesBanner(store: store)
 
                 LazyVGrid(columns: columns, spacing: 12) {
-                    StatCard(title: "To review", value: "\(store.drafts.count)", note: "drafts in Review & Send", icon: "tray.full")
+                    StatCard(title: "To review", value: "\(store.draftsToReview.count)", note: "drafts waiting in Review & Send", icon: "tray.full")
                     StatCard(title: "Scheduled", value: "\(scheduled.count)", note: scheduled.first?.scheduledFor.map { "next \(whenText($0))" } ?? "nothing on Zernio yet", icon: "calendar")
                     StatCard(title: "Posted today", value: "\(postedToday(nil))", note: "X \(postedToday(.x)) · LinkedIn \(postedToday(.linkedin))", icon: "paperplane")
                     StatCard(title: "Spent today", value: String(format: "$%.2f", store.usage.totalUsdToday + zernioUsdToday),
@@ -82,17 +81,7 @@ struct DashboardView: View {
     }
 
     private var header: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 12) {
-            Text("Dashboard").font(.largeTitle.bold())
-            Spacer()
-            HStack(spacing: 14) {
-                Dot(on: store.extensionConnected, label: "Chrome")
-                Dot(on: store.hasSecret(AppStateStore.zernioKeyName), label: "Zernio X")
-                Dot(on: store.hasSecret(AppStateStore.zernioLinkedInKeyName), label: "Zernio LinkedIn")
-                Dot(on: store.hasSecret("anthropicApiKey"), label: "Claude")
-            }
-            .font(.caption)
-        }
+        PageHeader("Dashboard", subtitle: "Today's queue, scheduled posts, and automation health")
     }
 
     private var controls: some View {
@@ -141,7 +130,7 @@ struct DashboardView: View {
                     }
                 }
                 if week.count > 6 {
-                    Text("+ \(week.count - 6) more in Review & Send → Sent").font(.caption).foregroundStyle(.secondary).padding(.top, 8)
+                    Text("+ \(week.count - 6) more in Review & Send → Scheduled").font(.caption).foregroundStyle(.secondary).padding(.top, 8)
                 }
             }
         }
@@ -158,7 +147,7 @@ struct DashboardView: View {
                         Spacer()
                     }
                 }
-                Button("Open Settings") { NotificationCenter.default.post(name: .xrepOpenSettings, object: nil) }
+                Button("Fix in Keys & folders →") { NotificationCenter.default.post(name: .xrepOpenSettings, object: 2) }
                     .buttonStyle(.link).font(.caption)
             }
         }
@@ -248,7 +237,7 @@ struct DashboardView: View {
             return
         }
         automationOn = on
-        store.statusMessage = on ? "Automation on (Dry Run). The extension picks it up shortly." : "Automation off."
+        store.statusMessage = on ? "Automation on (\(modeLabel)). The extension picks it up shortly." : "Automation off."
     }
 
     /// One line for the header: mode, then whether automation is running.
@@ -361,30 +350,13 @@ private struct StatCard: View {
     }
 }
 
-/// A coloured status dot with a label, for the header.
-private struct Dot: View {
-    let on: Bool
-    let label: String
-
-    var body: some View {
-        HStack(spacing: 5) {
-            Circle().fill(on ? Color.green : Color.secondary.opacity(0.5)).frame(width: 7, height: 7)
-            Text(label).foregroundStyle(on ? Color.primary : Color.secondary)
-        }
-    }
-}
-
 /// The account name in a platform-coloured capsule.
 struct AccountChip: View {
     let label: String
     let platform: SocialPlatform
 
     var body: some View {
-        Text(label)
-            .font(.caption.bold())
-            .lineLimit(1)
-            .padding(.horizontal, 8).padding(.vertical, 2)
-            .background(platform == .x ? Color.blue.opacity(0.2) : Color.indigo.opacity(0.28), in: Capsule())
+        PlatformChip(label: label, platform: platform)
     }
 }
 

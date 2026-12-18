@@ -10,7 +10,6 @@ public final class LocalBridgeServer: @unchecked Sendable {
     public var upstream: URLSession = .shared
 
     /// Models the extension may ask for through the proxy. Keep in step with the Settings picker.
-    public static let allowedClaudeModels: Set<String> = ["claude-haiku-4-5", "claude-sonnet-4-5"]
     public static let maxClaudeTokens = 4096
     public static let maxProxyBodyBytes = 64_000
     /// GET /logs: lines returned when no `tail` is given, and the most it returns.
@@ -353,10 +352,11 @@ public final class LocalBridgeServer: @unchecked Sendable {
             return await refuse("body is not a JSON object under 64 KB", status: "400 Bad Request", ["ok": false, "error": "body must be a JSON object under 64 KB"])
         }
         var model = ""
+        var sendBody = Data(bodyText.utf8)
         if isClaude {
             model = body["model"] as? String ?? ""
             let maxTokens = (body["max_tokens"] as? NSNumber)?.intValue ?? 0
-            guard Self.allowedClaudeModels.contains(model) else {
+            guard ClaudeModels.isAllowed(model) else {
                 return await refuse("model '\(model)' not allowed", status: "400 Bad Request", ["ok": false, "error": "model not allowed"])
             }
             guard (1...Self.maxClaudeTokens).contains(maxTokens) else {
@@ -369,11 +369,22 @@ public final class LocalBridgeServer: @unchecked Sendable {
         guard !key.isEmpty else {
             return await refuse("no key saved (\(keyName))", status: "409 Conflict", ["ok": false, "reason": "no_key"])
         }
+        if isClaude {
+            // The extension names a family (or an old versioned ID); send the family's newest model.
+            var resolved = body
+            model = await ClaudeModels.resolve(model, apiKey: key, session: upstream)
+            resolved["model"] = model
+            if resolved["thinking"] == nil, let off = ClaudeModels.thinkingOff(for: model) { resolved["thinking"] = off }
+            // The 5.5 models reject non-default sampling settings with HTTP 400, and older
+            // extension builds still send temperature (Dec 18 2026).
+            for k in ClaudeModels.droppedSamplingKeys { resolved.removeValue(forKey: k) }
+            sendBody = (try? JSONSerialization.data(withJSONObject: resolved)) ?? sendBody
+        }
 
         var req = URLRequest(url: URL(string: isClaude ? "https://api.anthropic.com/v1/messages" : "https://api.typesafe.ai/v1/systemone")!)
         req.httpMethod = "POST"
         req.timeoutInterval = 60
-        req.httpBody = Data(bodyText.utf8)
+        req.httpBody = sendBody
         req.setValue("application/json", forHTTPHeaderField: "content-type")
         if isClaude {
             req.setValue(key, forHTTPHeaderField: "x-api-key")
@@ -390,7 +401,7 @@ public final class LocalBridgeServer: @unchecked Sendable {
                 let input = (usage?["input_tokens"] as? NSNumber)?.intValue ?? 0
                 let output = (usage?["output_tokens"] as? NSNumber)?.intValue ?? 0
                 await MainActor.run {
-                    store.recordAnthropicUsage(inputTokens: input, outputTokens: output)
+                    store.recordAnthropicUsage(inputTokens: input, outputTokens: output, model: model)
                     store.log(level: .info, source: "proxy", message: "\(path) ok model=\(model) in=\(input) out=\(output)")
                 }
             } else if code == 200 {
@@ -399,7 +410,7 @@ public final class LocalBridgeServer: @unchecked Sendable {
                 // Upstream error bodies are logged only in debug mode; they can be long.
                 let snippet = String(decoding: data.prefix(300), as: UTF8.self)
                 await MainActor.run {
-                    store.log(level: .error, source: "proxy", message: "\(path) upstream HTTP \(code)")
+                    store.log(level: .error, source: "proxy", message: "\(path) upstream HTTP \(code) model=\(model): \(ClaudeModels.errorMessage(data) ?? "no reason given")")
                     store.log(level: .debug, source: "proxy", message: "\(path) upstream body: \(snippet)")
                 }
             }

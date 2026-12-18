@@ -60,7 +60,6 @@ struct BookmarksView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 header
-                ServiceIssuesBanner(store: store)
 
                 LazyVGrid(columns: columns, spacing: 12) {
                     BookmarkStatCard(title: "Total saved", value: "\(store.bookmarks.count)", note: "X \(xCount) · LinkedIn \(liCount)", icon: "bookmark")
@@ -84,20 +83,13 @@ struct BookmarksView: View {
                 }
             }
             .padding(20)
+            .frame(maxWidth: 1100, alignment: .leading)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
     private var header: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 12) {
-            Text("Bookmarks").font(.largeTitle.bold())
-            Spacer()
-            HStack(spacing: 14) {
-                StatusDot(on: store.extensionConnected, label: "Chrome")
-                StatusDot(on: store.hasSecret("anthropicApiKey"), label: "Claude")
-            }
-            .font(.caption)
-        }
+        PageHeader("Bookmarks", subtitle: "Captured via Chrome extension, enriched locally by Claude")
     }
 
     private var syncBanner: some View {
@@ -157,7 +149,7 @@ struct BookmarksView: View {
     }
 
     private var topicChips: some View {
-        HStack(spacing: 6) {
+        FlowLayout(spacing: 6, lineSpacing: 6) {
             TopicChip(label: "All tags", count: store.bookmarks.count, on: topicFilter == nil) { topicFilter = nil }
             ForEach(BookmarkTopic.allCases, id: \.rawValue) { topic in
                 TopicChip(label: topic.rawValue, count: topicCount(topic), on: topicFilter == topic.rawValue) {
@@ -168,7 +160,7 @@ struct BookmarksView: View {
     }
 
     private var emptyState: some View {
-        GroupBox {
+        AppCard {
             VStack(alignment: .leading, spacing: 8) {
                 Text(store.bookmarks.isEmpty ? "No bookmarks collected yet" : "No bookmarks match these filters")
                     .font(.headline)
@@ -178,24 +170,15 @@ struct BookmarksView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(6)
         }
     }
 
     @ViewBuilder
     private func bookmarkCard(_ item: BookmarkItem) -> some View {
-        GroupBox {
+        AppCard {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 8) {
-                    Text(item.platform.label)
-                        .font(.caption.bold())
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 2)
-                        .background(
-                            item.platform == .x ? Color.blue.opacity(0.2) : Color.indigo.opacity(0.25),
-                            in: Capsule()
-                        )
+                    PlatformChip(label: item.platform.label, platform: item.platform)
                     Text(item.authorName)
                         .font(.headline)
                         .lineLimit(1)
@@ -316,8 +299,8 @@ private struct BookmarkStatCard: View {
             Text(value).font(.system(size: 26, weight: .bold, design: .rounded))
             Text(note).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
         }
-        .padding(12)
-        .background(.background, in: RoundedRectangle(cornerRadius: 12))
+        .padding(14)
+        .background(Color.secondary.opacity(0.07), in: RoundedRectangle(cornerRadius: 12))
         .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.secondary.opacity(0.18)))
     }
 }
@@ -343,17 +326,5 @@ private struct TopicChip: View {
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
-    }
-}
-
-private struct StatusDot: View {
-    let on: Bool
-    let label: String
-
-    var body: some View {
-        HStack(spacing: 5) {
-            Circle().fill(on ? Color.green : Color.secondary.opacity(0.4)).frame(width: 7, height: 7)
-            Text(label)
-        }
     }
 }

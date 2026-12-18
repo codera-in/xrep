@@ -47,7 +47,7 @@ struct SettingsHomeTests {
         #expect(x.targetHandleOrUrl == "@imsedhu")
         #expect(x.bio == "I build XRep")
         #expect(x.personaPrompt == "all lowercase")
-        #expect(store.config.claudeModel == "claude-sonnet-4-5")
+        #expect(store.config.claudeModel == "sonnet")
         #expect(store.config.manualNotes == "note")
 
         store.accounts[store.xAccountIndex!].bio = "new bio"

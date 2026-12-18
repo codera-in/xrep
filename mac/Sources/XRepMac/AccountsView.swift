@@ -7,6 +7,7 @@ struct AccountsView: View {
     @State private var zernioOptions: [SocialPlatform: [ZernioAccount]] = [:]
     @State private var loadingZernio = false
     @State private var zernioNote = ""
+    @State private var confirmingRemove = false
 
     var body: some View {
         ScrollView {
@@ -110,9 +111,21 @@ struct AccountsView: View {
                             HStack {
                                 if store.accounts.count > 1 {
                                     Button("Remove Account", role: .destructive) {
-                                        store.accounts.removeAll { $0.id == binding.wrappedValue.id }
-                                        store.saveAccounts()
-                                        selectedId = store.accounts.first?.id ?? ""
+                                        confirmingRemove = true
+                                    }
+                                    .confirmationDialog(
+                                        "Remove \(binding.wrappedValue.label)?",
+                                        isPresented: $confirmingRemove,
+                                        titleVisibility: .visible
+                                    ) {
+                                        Button("Remove Account", role: .destructive) {
+                                            store.accounts.removeAll { $0.id == binding.wrappedValue.id }
+                                            store.saveAccounts()
+                                            selectedId = store.accounts.first?.id ?? ""
+                                        }
+                                        Button("Cancel", role: .cancel) {}
+                                    } message: {
+                                        Text("Scheduled posts on Zernio stay intact, but this account profile and voice prompt will be deleted.")
                                     }
                                 }
                                 Spacer()

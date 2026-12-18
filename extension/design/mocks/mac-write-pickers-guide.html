@@ -1,0 +1,91 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Write pickers guide</title>
+<style>
+:root{--bg:#1e1e1e;--panel:#262626;--card:#2a2a2a;--line:#3a3a3a;--fg:#eee;--dim:#9a9a9a;--acc:#4a8cff;--org:#f0a050}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font:13px -apple-system,system-ui,sans-serif;margin:0;padding:16px}
+h1{font-size:13px;color:var(--dim);font-weight:600;letter-spacing:.04em;text-transform:uppercase;margin:26px 0 10px}
+.wrap{max-width:1100px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.sel{border:1px solid var(--line);border-radius:6px;padding:3px 10px;font-size:12px;background:#333}
+.btn{background:#3a3a3a;border-radius:6px;padding:4px 12px;font-size:12px}.btn.p{background:var(--acc);color:#fff}
+.dim{color:var(--dim);font-size:12px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:10px}
+@media (max-width:760px){.two{grid-template-columns:1fr}}
+.pick{border:1px solid var(--line);border-radius:10px;padding:10px;background:#232323}
+.pick .lab{color:var(--dim);font-size:11px;text-transform:uppercase;letter-spacing:.04em}
+.big{display:flex;justify-content:space-between;align-items:center;border:1px solid var(--line);background:#333;border-radius:8px;padding:8px 10px;margin:6px 0;font-size:14px;font-weight:600}
+.guide{font-size:12px;line-height:1.5;color:#ccc}
+.guide b{color:var(--fg)}
+.ex{color:var(--dim);font-style:italic}
+.menu{background:#2f2f2f;border:1px solid var(--line);border-radius:10px;padding:6px;width:420px;box-shadow:0 8px 24px #0008;margin-top:6px}
+.mi{padding:7px 9px;border-radius:6px}.mi.on{background:var(--acc)}
+.mi .n{font-weight:600}.mi .d{font-size:11px;color:#bbb}.mi.on .d{color:#e6eeff}
+table{border-collapse:collapse;width:100%;font-size:12px;margin-top:6px}
+td,th{border-top:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}
+th{color:var(--dim);font-weight:600}
+</style></head><body><div class="wrap">
+
+<h1>Before — two small dropdowns, one word each</h1>
+<div class="panel"><div class="row"><span class="sel">Ideas from: Researcher ▾</span><span class="sel">Style: Breakdown / Thread ▾</span><span style="flex:1"></span><span class="btn">🎙 Interview me</span><span class="btn p">Suggest 1 angle →</span></div></div>
+
+<h1>After — bigger pickers, each with “what it does · use it when · example”</h1>
+<div class="panel">
+ <div class="two">
+  <div class="pick">
+   <div class="lab">1 · Where ideas come from</div>
+   <div class="big">🔬 Researcher <span>▾</span></div>
+   <div class="guide"><b>What it does:</b> angles that explain your topic with current tech and AI trends.<br>
+   <b>Use it when:</b> you want people to learn something and save the post.<br>
+   <span class="ex">e.g. “DPDP” → “What DPDP's consent rule means for a 5-person agency”</span></div>
+  </div>
+  <div class="pick">
+   <div class="lab">2 · How the post is shaped</div>
+   <div class="big">📋 Breakdown / Thread <span>▾</span></div>
+   <div class="guide"><b>What it does:</b> explains one topic step by step, in 4–6 short paragraphs.<br>
+   <b>Use it when:</b> the idea needs a few steps to land. Gets bookmarks and follows.<br>
+   <span class="ex">Best with: Researcher, News Radar</span></div>
+  </div>
+ </div>
+ <div class="row" style="margin-top:10px"><span style="flex:1"></span><span class="btn">🎙 Interview me</span><span class="btn p">Suggest 1 angle →</span></div>
+</div>
+
+<h1>After — the open menu shows a line of “use it when” under each choice</h1>
+<div class="menu">
+ <div class="mi"><div class="n">🪝 Hook Lab</div><div class="d">Use when the topic is fine but posts get scrolled past: strong first lines.</div></div>
+ <div class="mi on"><div class="n">🔬 Researcher</div><div class="d">Use when you want to teach: explainers tied to current trends.</div></div>
+ <div class="mi"><div class="n">📰 News Radar</div><div class="d">Use when something just changed in your field: timely takes.</div></div>
+ <div class="mi"><div class="n">🩺 Post-Mortem</div><div class="d">Use for lessons: what broke, what you'd do differently.</div></div>
+ <div class="mi"><div class="n">📈 Analytics Coach</div><div class="d">Use to repeat what worked: angles shaped like your past wins.</div></div>
+ <div class="mi"><div class="n">🎲 Mix</div><div class="d">Use for multi-day plans: a spread of all of the above.</div></div>
+</div>
+
+<h1>The full guide (behind a “Which should I pick?” link)</h1>
+<div class="panel">
+ <b>Where ideas come from</b>
+ <table>
+  <tr><th>Choice</th><th>What you get</th><th>Use it when</th></tr>
+  <tr><td>🪝 Hook Lab</td><td>Angles that each start from a scroll-stopping first line</td><td>Your topic is good but posts get few views</td></tr>
+  <tr><td>🔬 Researcher</td><td>Explainers on the topic, tied to current tech and AI trends</td><td>You want people to learn and save the post</td></tr>
+  <tr><td>📰 News Radar</td><td>Timely angles from your stack and field</td><td>A law, launch or update just happened</td></tr>
+  <tr><td>🩺 Post-Mortem</td><td>Lessons from what didn't work</td><td>You fixed a mistake and want to share the lesson</td></tr>
+  <tr><td>📈 Analytics Coach</td><td>Angles shaped like your recent wins, avoiding your flops</td><td>You want more of what already got replies</td></tr>
+  <tr><td>🎲 Mix</td><td>A spread across all of the above</td><td>Planning 7–30 days and you want variety</td></tr>
+ </table>
+ <b style="display:block;margin-top:14px">How the post is shaped</b>
+ <table>
+  <tr><th>Choice</th><th>Shape</th><th>Use it when</th><th>Gets you</th></tr>
+  <tr><td>Mixed</td><td>Each angle picks the shape that suits it</td><td>You don't mind which</td><td>Variety</td></tr>
+  <tr><td>📋 Breakdown / Thread</td><td>One topic, step by step, 4–6 short paragraphs</td><td>The idea needs a few steps</td><td>Bookmarks, follows</td></tr>
+  <tr><td>🛠 Build in Public</td><td>What you built or learned, first-hand</td><td>You shipped or learned something real</td><td>Follows, replies</td></tr>
+  <tr><td>✅ Tutorial / List</td><td>3–7 numbered steps or checks</td><td>People can act on it today</td><td>Bookmarks</td></tr>
+  <tr><td>🔥 Hot Take</td><td>One clear opinion plus 2–3 reasons</td><td>You disagree with a common belief</td><td>Replies</td></tr>
+  <tr><td>💬 One-Liner</td><td>One quotable line</td><td>The idea fits in one sentence</td><td>Reposts</td></tr>
+  <tr><td>❓ Question</td><td>One specific question for readers</td><td>You want answers from people like your readers</td><td>Replies</td></tr>
+  <tr><td>📄 Article</td><td>Long, formatted, with references</td><td>The topic needs 800+ words and sources</td><td>Authority, saves</td></tr>
+ </table>
+</div>
+<p class="dim" style="max-width:900px;line-height:1.5">The guide line under each picker changes as you pick. The open menu shows each choice's “use it when” line, so you can compare them before choosing. The “Best with” line suggests a pairing but doesn't change anything. In Article mode, “Ideas from” is hidden as it is today, and the Style guide describes Article.</p>
+</div></body></html>

@@ -18,7 +18,7 @@ struct AddImageMenu: View {
                 if !store.hasComicCharacter {
                     Divider()
                     Button("Comic with me: create your character in Settings…") {
-                        NotificationCenter.default.post(name: .xrepOpenSettings, object: nil)
+                        NotificationCenter.default.post(name: .xrepOpenSettings, object: 2)
                     }
                 }
             } label: {

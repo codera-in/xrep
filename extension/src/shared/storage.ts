@@ -24,7 +24,7 @@ export const DEFAULT_CONFIG: ExtensionConfig = {
   enabled: false,
   mode: 'auto',
   anthropicApiKey: '',
-  claudeModel: 'claude-haiku-4-5',
+  claudeModel: 'haiku',
   typesafeApiKey: '',
   dailyTargetMin: 50,
   dailyTargetMax: 100,
@@ -211,13 +211,16 @@ export async function getConfig(): Promise<ExtensionConfig> {
   return remote ?? local;
 }
 
+/** "haiku" or "sonnet" from a family name or any versioned model ID. */
+export function claudeFamily(model: string | undefined): 'haiku' | 'sonnet' {
+  return (model ?? '').toLowerCase().includes('sonnet') ? 'sonnet' : 'haiku';
+}
+
 function mergeStoredConfig(stored: Partial<ExtensionConfig> | undefined): ExtensionConfig {
   if (!stored) return { ...DEFAULT_CONFIG };
   // Keys are never kept on the extension side (see ExtensionConfig.anthropicApiKey).
-  const migratedModel =
-    !stored.claudeModel || stored.claudeModel === 'claude-3-5-haiku-latest'
-      ? 'claude-haiku-4-5'
-      : stored.claudeModel;
+  // A family, never a version: the Mac sends the family's newest model (claude-sonnet-4-5 was retired).
+  const migratedModel = claudeFamily(stored.claudeModel);
   return {
     ...DEFAULT_CONFIG,
     ...stored,

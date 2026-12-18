@@ -13,6 +13,7 @@ struct PlanCard: View {
     @State private var suggesting = false
     @State private var suggestNote: String?
     @State private var editingAngle = false
+    @State private var confirmingRemove = false
 
     private var status: AppStateStore.RowStatus { store.rowStatus(row) }
     private var account: SocialAccountProfile? { store.accounts.first { $0.id == row.accountId } }
@@ -25,14 +26,24 @@ struct PlanCard: View {
             Divider()
             VStack(alignment: .leading, spacing: 8) {
                 angleLine
-                if let id = row.draftId { DraftImagePreview(store: store, draftId: id, busy: $busy) }
-                postBody
+                if status == .draft, let id = row.draftId, row.isArticle == true {
+                    ArticleCardBody(store: store, row: row, draftId: id, busy: $busy)
+                } else {
+                    if let id = row.draftId { DraftImagePreview(store: store, draftId: id, busy: $busy) }
+                    postBody
+                }
                 footer
             }
             .padding(12)
         }
-        .background(Color.secondary.opacity(0.07), in: RoundedRectangle(cornerRadius: 10))
-        .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.secondary.opacity(0.25)))
+        .background(Color.secondary.opacity(0.07), in: RoundedRectangle(cornerRadius: 12))
+        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.secondary.opacity(0.18)))
+        .confirmationDialog("Remove this post from the plan?", isPresented: $confirmingRemove, titleVisibility: .visible) {
+            Button("Remove", role: .destructive) { remove() }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text(status == .draft ? "Its unscheduled draft will also be removed." : "This removes the row from the current plan.")
+        }
     }
 
     // MARK: header: time, account, style, status
@@ -52,7 +63,7 @@ struct PlanCard: View {
             .popover(isPresented: $pickingTime, arrowEdge: .bottom) { timePicker }
 
             if showAccount, let account { pill(account.label) }
-            pill(row.style.label)
+            pill(row.isArticle == true ? "Article" : row.style.label)
             Spacer(minLength: 4)
             if let id = row.draftId, status == .draft { AddImageMenu(store: store, draftId: id, busy: $busy) }
             statusBadge
@@ -125,11 +136,25 @@ struct PlanCard: View {
                 Text(row.angle).font(.caption.bold())
                 Spacer(minLength: 4)
                 if status == .angle {
-                    Button("✎") { editingAngle = true }.buttonStyle(.borderless).help("Edit the angle")
-                    Button("↻") { run { await store.redoAngle(row.id) } }.buttonStyle(.borderless).help("A new angle")
-                } else if status == .draft {
-                    Button("↻ Rewrite") { run { await store.rewriteRow(row.id) } }.buttonStyle(.link).font(.caption)
-                        .help("Write this post again from the angle")
+                    Button { editingAngle = true } label: {
+                        Image(systemName: "pencil")
+                    }
+                    .buttonStyle(.borderless)
+                    .help("Edit the angle")
+                    .accessibilityLabel("Edit angle")
+
+                    Button { run { await store.redoAngle(row.id) } } label: {
+                        Image(systemName: "arrow.clockwise")
+                    }
+                    .buttonStyle(.borderless)
+                    .help("A new angle")
+                    .accessibilityLabel("Regenerate angle")
+                } else if status == .draft, row.isArticle != true {
+                    Button { run { await store.rewriteRow(row.id) } } label: {
+                        Label("Rewrite", systemImage: "arrow.clockwise")
+                    }
+                    .buttonStyle(.link).font(.caption)
+                    .help("Write this post again from the angle")
                 }
             }
         }
@@ -161,7 +186,7 @@ struct PlanCard: View {
 
     private var footer: some View {
         HStack(spacing: 8) {
-            if let text = store.rowText(row) {
+            if let text = store.rowText(row), !(row.isArticle == true && status == .draft) {
                 Text("\(text.count.formatted()) / \(limit.formatted()) characters")
                     .font(.caption).foregroundStyle(text.count > limit ? Color.red : Color.secondary)
             }
@@ -173,9 +198,9 @@ struct PlanCard: View {
                 Button("Unschedule") { run { await store.unscheduleRow(row.id) } }.buttonStyle(.link).font(.caption)
                     .help("Takes it off Zernio so you can edit it")
             case .gone:
-                Button("Remove") { remove() }.buttonStyle(.link).font(.caption)
+                Button("Remove") { confirmingRemove = true }.buttonStyle(.link).font(.caption)
             default:
-                Button("Remove") { remove() }.buttonStyle(.link).font(.caption)
+                Button("Remove") { confirmingRemove = true }.buttonStyle(.link).font(.caption)
             }
         }
     }

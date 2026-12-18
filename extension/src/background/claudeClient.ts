@@ -76,9 +76,8 @@ export async function generateReply(
       'content-type': 'application/json',
     },
     body: JSON.stringify({
-      model: config.claudeModel || 'claude-haiku-4-5',
+      model: config.claudeModel || 'haiku',
       max_tokens: 140,
-      temperature: 0.85,
       system,
       messages: [{ role: 'user', content: userMessage }],
     }),
@@ -126,9 +125,8 @@ export async function generateDailyPostVariation(
       'content-type': 'application/json',
     },
     body: JSON.stringify({
-      model: config.claudeModel || 'claude-haiku-4-5',
+      model: config.claudeModel || 'haiku',
       max_tokens: 120,
-      temperature: 0.9,
       system:
         'You rewrite a short X (Twitter) networking check-in post so it keeps the exact same meaning and friendly energy while changing phrasing slightly each day so X does not flag it as duplicate spam. Never ask readers to like, reply, comment, follow, connect, repost or copy a link (X labels any such ask as engagement bait), and use no hashtags. Keep it under 220 characters, 1-2 lines, and output ONLY the post text with no quotes.',
       messages: [
@@ -168,9 +166,8 @@ export async function generateMentionReply(
       'content-type': 'application/json',
     },
     body: JSON.stringify({
-      model: config.claudeModel || 'claude-haiku-4-5',
+      model: config.claudeModel || 'haiku',
       max_tokens: 100,
-      temperature: 0.85,
       system: `You are replying back to someone who commented on or mentioned you on X (Twitter).${bioPart}
 Rules:
 - ${HOSTILE_SKIP_RULE}
@@ -215,7 +212,7 @@ export async function testApiKey(
         'content-type': 'application/json',
       },
       body: JSON.stringify({
-        model: model || 'claude-haiku-4-5',
+        model: model || 'haiku',
         max_tokens: 12,
         messages: [{ role: 'user', content: 'Say "OK"' }],
       }),
@@ -290,7 +287,7 @@ export async function callAnthropicText(
       'content-type': 'application/json',
     },
     body: JSON.stringify({
-      model: config.claudeModel || 'claude-haiku-4-5',
+      model: config.claudeModel || 'haiku',
       max_tokens: maxTokens,
       system: systemPrompt,
       messages: [{ role: 'user', content: userPrompt }],

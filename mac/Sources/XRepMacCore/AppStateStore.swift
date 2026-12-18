@@ -19,6 +19,8 @@ public final class AppStateStore: ObservableObject {
     public var draftWriter: DraftWriter = AppStateStore.claudeDraftWriter
     /// The Write plan board, and the writers it uses (tests put fakes here).
     @Published public var plan: WritePlan = WritePlan()
+    /// Articles saved to the archive, newest first. Kept in their own file, so Clear plan never touches them.
+    @Published public var articleArchive: [ArchivedArticle] = []
     /// XRep's own daily counts (replies, follow-backs, handshakes…), reported by the extension.
     @Published public var activity: [DayActivity] = []
     /// Drafts whose image is being made right now, and in which look (for the card's spinner).
@@ -32,6 +34,8 @@ public final class AppStateStore: ObservableObject {
     @Published public var serviceIssues: [String: ServiceIssue] = [:]
     public var angleWriter: AngleWriter = AppStateStore.claudeAngleWriter
     public var planPostWriter: PlanPostWriter = AppStateStore.claudePlanPostWriter
+    public var articleWriter: ArticleWriter = AppStateStore.claudeArticleWriter
+    public var articleSourceFinder: ArticleSourceFinder = AppStateStore.defaultArticleSourceFinder
     public var interviewWriter: InterviewWriter = AppStateStore.claudeInterviewWriter
     public var imageBriefWriter: ImageBriefWriter = AppStateStore.claudeImageBriefWriter
     /// Sends Zernio requests. Tests put a fake here so they never reach zernio.com.
@@ -93,6 +97,7 @@ public final class AppStateStore: ObservableObject {
         self.accounts = (loadedAccounts?.isEmpty == false) ? loadedAccounts! : Self.defaultAccounts()
         self.drafts = Self.loadJSON([QueuedPostDraft].self, from: self.baseDir.appendingPathComponent("drafts.json")) ?? []
         self.plan = Self.loadJSON(WritePlan.self, from: self.baseDir.appendingPathComponent("plan.json")) ?? WritePlan()
+        self.articleArchive = Self.loadJSON([ArchivedArticle].self, from: self.baseDir.appendingPathComponent(Self.archiveFile)) ?? []
         self.activity = Self.loadJSON([DayActivity].self, from: self.baseDir.appendingPathComponent("activity.json")) ?? []
         self.jobs = Self.loadJSON([ExtensionJob].self, from: self.baseDir.appendingPathComponent("jobs.json")) ?? []
         self.safety = Self.loadJSON(SafetyState.self, from: self.baseDir.appendingPathComponent("safety.json")) ?? SafetyState()
@@ -358,7 +363,7 @@ public final class AppStateStore: ObservableObject {
         return (parts.joined(separator: "\n\n"), sources.joined(separator: " + "))
     }
 
-    public func recordAnthropicUsage(inputTokens: Int, outputTokens: Int) {
+    public func recordAnthropicUsage(inputTokens: Int, outputTokens: Int, model: String? = nil) {
         let today = Self.todayString()
         if usage.date != today {
             usage.date = today
@@ -369,7 +374,7 @@ public final class AppStateStore: ObservableObject {
             usage.jevUsdToday = 0
             usage.falUsdToday = 0
         }
-        let cost = ClaudeService.estimateAnthropicUsd(model: config.claudeModel, inputTokens: inputTokens, outputTokens: outputTokens)
+        let cost = ClaudeService.estimateAnthropicUsd(model: model ?? config.claudeModel, inputTokens: inputTokens, outputTokens: outputTokens)
         usage.anthropicInputTokensToday += inputTokens
         usage.anthropicOutputTokensToday += outputTokens
         usage.anthropicUsdToday += cost

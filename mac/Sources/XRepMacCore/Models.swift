@@ -220,7 +220,8 @@ public enum StudioAgentId: String, Codable, CaseIterable, Sendable {
 
 public struct AppConfig: Codable, Sendable {
     public var bridgePort: UInt16 = 4789
-    public var claudeModel: String = "claude-haiku-4-5"
+    /// A Claude family, "haiku" or "sonnet" (older saves hold a versioned ID; only its family counts).
+    public var claudeModel: String = "haiku"
     public var discoverySource: String = "both"
     public var minFollowers: Int = 200
     public var maxFollowers: Int = 10000
@@ -350,6 +351,8 @@ public struct QueuedPostDraft: Codable, Sendable, Identifiable {
     /// Every image made for this draft, oldest first, so a better earlier one can be used again
     /// (the current one is among them). Nil on drafts from before versions: just the current image.
     public var imageVersions: [ImageVersion]?
+    /// A long-form article drafted with this post; the post text is then its teaser.
+    public var article: ArticleDraft?
 
     public init(
         id: String = UUID().uuidString,

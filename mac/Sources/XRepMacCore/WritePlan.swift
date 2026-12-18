@@ -49,6 +49,8 @@ public struct PlanRow: Codable, Sendable, Identifiable, Equatable {
     public var scheduledText: String?
     /// Facts the owner confirmed in "Interview me"; the draft may use only these as facts.
     public var facts: [String]?
+    /// An article row: its draft carries the article, and its post text is the teaser.
+    public var isArticle: Bool?
 
     public init(id: String = UUID().uuidString, accountId: String, date: Date?, style: PostFormat, angle: String) {
         self.id = id
@@ -75,6 +77,8 @@ public struct WritePlan: Codable, Sendable, Equatable {
     public var justScheduled: [String]?
     /// An "Interview me" run in progress; cleared once its angles are made.
     public var interview: PlanInterview?
+    /// Set when Style is Article: the article's criteria. Nil for ordinary posts.
+    public var article: ArticleCriteria?
 
     public init() {}
 }
@@ -163,6 +167,10 @@ extension AppStateStore {
         var written = 0
         for row in plan.rows where row.draftId == nil {
             guard let acc = accounts.first(where: { $0.id == row.accountId }) else { continue }
+            if row.isArticle == true {
+                if await writeArticleRow(row.id, sources: nil, fixing: []) { written += 1 }
+                continue
+            }
             statusMessage = "Writing \(written + 1) of \(plan.rows.filter { $0.draftId == nil }.count + written)..."
             let idea = "\(plan.topic)\n\nThis post's angle: \(row.angle)" + Self.factsRule(row.facts ?? [])
             let others = plan.rows.filter { $0.id != row.id && $0.accountId == row.accountId }.map(\.angle)
