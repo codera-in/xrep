@@ -8,6 +8,14 @@ import XRepMacCore
 struct StudioView: View {
     @ObservedObject var store: AppStateStore
     @State private var busy = false
+    /// "plan" or "archive".
+    @State private var tab = "plan"
+    @State private var showingGuide = false
+
+    private var styleGuide: ChoiceGuide {
+        if store.plan.article != nil { return PostFormat.articleGuide }
+        return store.plan.style?.guide ?? PostFormat.mixedGuide
+    }
 
     private var plan: Binding<WritePlan> { $store.plan }
 
@@ -16,30 +24,50 @@ struct StudioView: View {
     var body: some View {
         VStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 12) {
-                ServiceIssuesBanner(store: store)
+                PageHeader("Write", subtitle: "Turn a topic into dated angles, drafts, and scheduled posts") {
+                    Picker("", selection: $tab) {
+                        Text("Plan").tag("plan")
+                        Text("Archive (\(store.articleArchive.count))").tag("archive")
+                    }
+                    .pickerStyle(.segmented).labelsHidden().fixedSize()
+                }
+                if tab == "plan" {
                 VStack(alignment: .leading, spacing: 10) {
                     steps
-                    if store.plan.rows.isEmpty { setup } else { summaryLine }
+                    if !store.plan.rows.isEmpty {
+                        summaryLine
+                    } else if let interview = store.plan.interview {
+                        InterviewPanel(store: store, interview: interview)
+                    } else {
+                        setup
+                    }
                 }
                 .padding(12)
-                .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
+                .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
+                }
             }
-            .padding([.horizontal, .top], 16)
+            .padding([.horizontal, .top], 20)
             .padding(.bottom, 10)
-            if store.plan.rows.isEmpty, let done = store.plan.justScheduled, !done.isEmpty {
+            .frame(maxWidth: 1100, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if tab == "plan", store.plan.rows.isEmpty, let done = store.plan.justScheduled, !done.isEmpty {
                 justScheduledLine(done)
-                    .padding(.horizontal, 16).padding(.bottom, 10)
+                    .padding(.horizontal, 20).padding(.bottom, 10)
+                    .frame(maxWidth: 1100, alignment: .leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
             Divider()
             ScrollView {
             VStack(alignment: .leading, spacing: 12) {
-                if store.plan.rows.isEmpty {
+                if tab == "archive" {
+                    ArchiveView(store: store) { tab = "plan" }
+                } else if store.plan.rows.isEmpty {
                     Text(emptyText)
                         .foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity, alignment: .center)
                         .padding(.vertical, 24)
                 } else {
-                    // One card per row, the full width of the window.
+                    // One card per row, bounded to a comfortable reading width.
                     LazyVStack(alignment: .leading, spacing: 14) {
                         ForEach(store.openPlanRows) { row in
                             PlanCard(store: store, row: row, showAccount: true, busy: $busy)
@@ -47,10 +75,11 @@ struct StudioView: View {
                     }
                 }
             }
-            .padding(16)
+            .padding(20)
+            .frame(maxWidth: 1100, alignment: .leading)
             .frame(maxWidth: .infinity, alignment: .leading)
             }
-            if !store.plan.rows.isEmpty {
+            if tab == "plan", !store.plan.rows.isEmpty {
                 Divider()
                 actionBar
                     .padding(.horizontal, 16).padding(.vertical, 10)
@@ -70,10 +99,13 @@ struct StudioView: View {
 
     private var steps: some View {
         let stage = store.planStage()
+        let interview = store.plan.rows.isEmpty ? store.plan.interview : nil
+        let first = interview == nil ? "Plan" : "Interview"
         return HStack(spacing: 6) {
-            ForEach([(1, "Plan"), (2, "Angles"), (3, "Drafts"), (4, "Schedule")], id: \.0) { n, name in
-                let done = stage.rawValue > n
-                let now = stage.rawValue == n || (stage == .schedule && n == 4)
+            ForEach([(1, first), (2, "Angles"), (3, "Drafts"), (4, "Schedule")], id: \.0) { n, name in
+                let summarized = interview?.isSummarized == true
+                let done = stage.rawValue > n || (summarized && n == 1)
+                let now = (stage.rawValue == n && !(summarized && n == 1)) || (stage == .schedule && n == 4) || (summarized && n == 2)
                 Text("\(n) \(name)\(done && !now ? " ✓" : "")")
                     .font(.caption2.bold())
                     .padding(.horizontal, 8).padding(.vertical, 2)
@@ -91,7 +123,7 @@ struct StudioView: View {
                 .textFieldStyle(.roundedBorder)
                 .onChange(of: store.plan.topic) { store.savePlan() }
 
-            HStack(spacing: 6) {
+            FlowLayout(spacing: 6, lineSpacing: 6) {
                 Text("Who posts").font(.caption).foregroundStyle(.secondary)
                 ForEach(store.accounts) { acc in
                     chip(acc.label, on: store.plan.accountIds.contains(acc.id)) {
@@ -99,11 +131,12 @@ struct StudioView: View {
                         store.savePlan()
                     }
                 }
-                Button("+ Add account") { NotificationCenter.default.post(name: .xrepOpenSettings, object: nil) }
+                Button("+ Add account") { NotificationCenter.default.post(name: .xrepOpenSettings, object: 0) }
                     .buttonStyle(.link).font(.caption)
             }
 
-            HStack(spacing: 6) {
+            if store.plan.article == nil {
+            FlowLayout(spacing: 6, lineSpacing: 6) {
                 Text("How many").font(.caption).foregroundStyle(.secondary)
                 ForEach([(1, "1 post"), (7, "7 days"), (10, "10 days"), (20, "20 days"), (30, "30 days")], id: \.0) { days, name in
                     chip(name, on: store.plan.days == days) { store.plan.days = days; store.savePlan() }
@@ -114,28 +147,63 @@ struct StudioView: View {
                     set: { store.plan.times = $0.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }; store.savePlan() }
                 ))
                 .frame(minWidth: 90, maxWidth: 140).textFieldStyle(.roundedBorder).font(.caption)
-                Spacer(minLength: 0)
+            }
+            }
+
+            HStack(alignment: .top, spacing: 12) {
+                if store.plan.article == nil {
+                    GuidedPicker(
+                        title: "1 · Where ideas come from",
+                        current: store.plan.source.guide,
+                        options: AngleSource.allCases.map { ($0.rawValue, $0.guide) }
+                    ) { id in
+                        if let s = AngleSource(rawValue: id) { store.plan.source = s; store.savePlan() }
+                    }
+                }
+                GuidedPicker(
+                    title: store.plan.article == nil ? "2 · How the post is shaped" : "Style",
+                    current: styleGuide,
+                    options: [("mixed", PostFormat.mixedGuide)] + PostFormat.allCases.map { ($0.rawValue, $0.guide) } + [("article", PostFormat.articleGuide)]
+                ) { styleChoice.wrappedValue = $0 }
             }
 
             HStack(spacing: 10) {
-                Picker("Ideas from", selection: plan.source) {
-                    ForEach(AngleSource.allCases, id: \.self) { Text($0.label).tag($0) }
-                }
-                .fixedSize()
-                Picker("Style", selection: plan.style) {
-                    Text("Mixed").tag(PostFormat?.none)
-                    ForEach(PostFormat.allCases, id: \.self) { Text($0.label).tag(PostFormat?.some($0)) }
-                }
-                .fixedSize()
+                Button("Which should I pick?") { showingGuide = true }
+                    .buttonStyle(.link)
+                    .sheet(isPresented: $showingGuide) {
+                        VStack(spacing: 0) {
+                            WriteGuideSheet()
+                            Divider()
+                            HStack { Spacer(); Button("Done") { showingGuide = false }.keyboardShortcut(.defaultAction) }.padding(10)
+                        }
+                    }
                 Spacer(minLength: 0)
-                Button(busy ? "Suggesting…" : "Suggest \(plannedCount) angle\(plannedCount == 1 ? "" : "s") →") { run { await store.suggestAngles() } }
-                    .buttonStyle(.borderedProminent)
-                    .fixedSize()
-                    .disabled(busy || store.plan.accountIds.isEmpty || store.plan.topic.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                let noTopic = store.plan.topic.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                if store.plan.article != nil {
+                    Button(busy ? "Drafting…" : "Draft article\(selected.count > 1 ? "s" : "") →") { run { await store.draftArticle() } }
+                        .buttonStyle(.borderedProminent)
+                        .fixedSize()
+                        .disabled(busy || store.plan.accountIds.isEmpty || noTopic)
+                } else {
+                    Button("🎙 Interview me") { Task { await store.startInterview() } }
+                        .fixedSize()
+                        .disabled(busy || store.interviewBusy || store.plan.accountIds.isEmpty)
+                        .help("Claude asks up to \(AppStateStore.interviewMaxQuestions) short questions about one real moment · Haiku · about 1¢")
+                    Button(busy ? "Suggesting…" : "Suggest \(plannedCount) angle\(plannedCount == 1 ? "" : "s") →") { run { await store.suggestAngles() } }
+                        .buttonStyle(.borderedProminent)
+                        .fixedSize()
+                        .disabled(busy || store.plan.accountIds.isEmpty || noTopic)
+                }
             }
             .font(.caption)
 
-            ForEach(countLines, id: \.self) { Text($0).font(.caption).foregroundStyle(.secondary) }
+            if store.plan.article != nil {
+                ArticleCriteriaBox(store: store)
+            } else {
+                ForEach(countLines, id: \.self) { Text($0).font(.caption).foregroundStyle(.secondary) }
+                Text("Interview me: Claude asks up to \(AppStateStore.interviewMaxQuestions) short questions about one real moment · Haiku · about 1¢")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
             Text(voiceLine).font(.caption).foregroundStyle(.secondary).lineLimit(2)
         }
     }
@@ -240,7 +308,26 @@ struct StudioView: View {
         return "Writes as " + voices.joined(separator: " · ") + ". Your topic only; repo work is not used."
     }
 
+    /// The Style picker's value: a post style, Mixed, or Article (which sets the article criteria).
+    private var styleChoice: Binding<String> {
+        Binding(
+            get: { store.plan.article != nil ? "article" : (store.plan.style?.rawValue ?? "mixed") },
+            set: { value in
+                if value == "article" {
+                    if store.plan.article == nil { store.plan.article = ArticleCriteria() }
+                } else {
+                    store.plan.article = nil
+                    store.plan.style = PostFormat(rawValue: value)
+                }
+                store.savePlan()
+            }
+        )
+    }
+
     private var emptyText: String {
+        if store.plan.article != nil {
+            return "One article per ticked account appears here, with its references and a teaser post."
+        }
         if store.plan.days <= 1 { return "One row appears here. Suggest an angle, then write and schedule it." }
         return "\(plannedCount) dated rows appear here, one per post. Suggest angles to fill them."
     }

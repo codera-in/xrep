@@ -125,7 +125,7 @@ struct XRepMacCoreTests {
 
 
         #expect(ClaudeService.estimateAnthropicUsd(model: "claude-sonnet-4-6", inputTokens: 1_000_000, outputTokens: 0) == 3.0)
-        #expect(ClaudeService.estimateAnthropicUsd(model: "claude-haiku-4-5", inputTokens: 1_000_000, outputTokens: 0) == 0.80)
+        #expect(ClaudeService.estimateAnthropicUsd(model: "claude-haiku-4-5", inputTokens: 1_000_000, outputTokens: 0) == 1.0)
 
         let hooksSession = makeMockSession { _ in
             (200, [

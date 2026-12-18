@@ -47,6 +47,9 @@ const followBackStatusText = document.getElementById('followBackStatusText') as 
 const desktopBridgeBadge = document.getElementById('desktopBridgeBadge') as HTMLSpanElement | null;
 const desktopBridgeExecs = document.getElementById('desktopBridgeExecs') as HTMLDivElement | null;
 const pollDesktopBtn = document.getElementById('pollDesktopBtn') as HTMLButtonElement | null;
+const syncBookmarksXBtn = document.getElementById('syncBookmarksXBtn') as HTMLButtonElement | null;
+const syncBookmarksLiBtn = document.getElementById('syncBookmarksLiBtn') as HTMLButtonElement | null;
+const bookmarkSyncResult = document.getElementById('bookmarkSyncResult');
 
 const statusPill = document.getElementById('statusPill') as HTMLDivElement;
 type RunNowTrack = 'replies' | 'handshake' | 'checkin' | 'mentions' | 'followBack';
@@ -339,6 +342,37 @@ pollDesktopBtn?.addEventListener('click', async () => {
     pollDesktopBtn.disabled = false;
     pollDesktopBtn.textContent = 'Poll Mac App Now';
   }
+});
+
+async function handleBookmarkSync(platform: 'x' | 'linkedin', btn: HTMLButtonElement | null, label: string): Promise<void> {
+  if (!btn) return;
+  btn.disabled = true;
+  btn.textContent = 'Syncing...';
+  if (bookmarkSyncResult) {
+    bookmarkSyncResult.textContent = '';
+    bookmarkSyncResult.classList.remove('failed');
+  }
+  try {
+    const res = (await chrome.runtime.sendMessage({ type: 'SYNC_BOOKMARKS_NOW', platform })) as {
+      ok?: boolean;
+      message?: string;
+    };
+    if (bookmarkSyncResult) {
+      bookmarkSyncResult.textContent = res?.message || (res?.ok ? 'Synced.' : 'Sync failed.');
+      bookmarkSyncResult.classList.toggle('failed', !res?.ok);
+    }
+  } finally {
+    btn.disabled = false;
+    btn.textContent = label;
+  }
+}
+
+syncBookmarksXBtn?.addEventListener('click', () => {
+  void handleBookmarkSync('x', syncBookmarksXBtn, 'Sync X Bookmarks');
+});
+
+syncBookmarksLiBtn?.addEventListener('click', () => {
+  void handleBookmarkSync('linkedin', syncBookmarksLiBtn, 'Sync LinkedIn Saved');
 });
 
 // Keep sidebar live when background tracks update storage

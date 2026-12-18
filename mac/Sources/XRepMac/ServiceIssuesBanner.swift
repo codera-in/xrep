@@ -16,7 +16,7 @@ struct ServiceIssuesBanner: View {
                             Text("\(issue.service): \(issue.problem)").font(.callout.bold())
                             Text("· \(issue.at.formatted(date: .omitted, time: .shortened))").font(.caption).foregroundStyle(.secondary)
                             Spacer()
-                            Button("Open Settings") { NotificationCenter.default.post(name: .xrepOpenSettings, object: nil) }
+                            Button("Fix in Keys & folders →") { NotificationCenter.default.post(name: .xrepOpenSettings, object: 2) }
                                 .buttonStyle(.link).font(.caption)
                         }
                         Text(issue.fix).font(.caption).foregroundStyle(.secondary)

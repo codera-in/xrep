@@ -70,10 +70,15 @@ final class ExtensionSettingsEditor: ObservableObject {
 /// The Settings screen: who you are, what XRep does, and the one-time setup.
 struct SettingsTabs: View {
     let store: AppStateStore
-    @State private var part = 0
+    @Binding var part: Int
 
     var body: some View {
-        VStack(spacing: 0) {
+        VStack(alignment: .leading, spacing: 0) {
+            PageHeader("Settings", subtitle: "Accounts, extension automation, API keys, and context folders")
+                .padding(.horizontal, 20)
+                .padding(.top, 16)
+                .padding(.bottom, 8)
+
             Picker("", selection: $part) {
                 Text("Accounts").tag(0)
                 Text("Automation").tag(1)
@@ -81,7 +86,11 @@ struct SettingsTabs: View {
             }
             .pickerStyle(.segmented)
             .labelsHidden()
-            .padding(12)
+            .fixedSize()
+            .padding(.horizontal, 20)
+            .padding(.bottom, 10)
+
+            Divider()
 
             switch part {
             case 0: AccountsView(store: store)

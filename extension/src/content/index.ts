@@ -10,6 +10,7 @@ import { publishLinkedInComment, publishLinkedInPost, scanLinkedInFeed } from '.
 import { scrapeFollowerCount, scrapeFollowersList, scrapeMentions, scrapeTweets } from './scraper';
 import { detectPlatform, setAutomationBusy, startReplyDrafter } from './replyDrafter';
 import { allowLeave } from './allowLeave';
+import { startBookmarkWatcher, syncBookmarksOnPage } from './bookmarks';
 
 // A page script left over from a copy of XRep that was since reloaded or updated has no
 // chrome.runtime. It does nothing then; reloading the tab brings in the current copy.
@@ -17,7 +18,10 @@ const extensionAlive = Boolean(globalThis.chrome?.runtime?.id);
 
 // Reply drafter: shows the XRep mark on open reply and comment boxes. It only types; the owner sends.
 const drafterPlatform = detectPlatform(window.location.hostname);
-if (drafterPlatform && extensionAlive) startReplyDrafter(drafterPlatform);
+if (drafterPlatform && extensionAlive) {
+  startReplyDrafter(drafterPlatform);
+  startBookmarkWatcher(drafterPlatform);
+}
 
 if (extensionAlive) chrome.runtime.onMessage.addListener((message: ContentMessage, _sender, sendResponse) => {
   if (message.type === 'PAGE_VISIBILITY') {
@@ -44,6 +48,12 @@ if (extensionAlive) chrome.runtime.onMessage.addListener((message: ContentMessag
 
     if (message.type === 'SCAN_MENTIONS') {
       const result = await scrapeMentions(message.excludeTweetIds, message.maxAgeHours);
+      sendResponse(result);
+      return;
+    }
+
+    if (message.type === 'SYNC_BOOKMARKS') {
+      const result = await syncBookmarksOnPage(message.platform, message.knownIds, message.maxItems);
       sendResponse(result);
       return;
     }

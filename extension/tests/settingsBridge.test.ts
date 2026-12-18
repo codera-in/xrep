@@ -62,7 +62,7 @@ describe('settings live in the Mac app', () => {
       return json({}, 404);
     });
     const cfg = await getConfig();
-    expect(cfg.claudeModel).toBe('claude-sonnet-4-5');
+    expect(cfg.claudeModel).toBe('sonnet');
     expect(cfg.anthropicKeySaved).toBe(true);
     expect(cfg.typesafeKeySaved).toBe(false);
     expect(cfg.anthropicApiKey).toBe('');

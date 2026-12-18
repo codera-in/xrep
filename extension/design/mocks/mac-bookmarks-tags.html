@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bookmarks tags mock</title>
+<style>
+  :root {
+    --bg: #f6f6f6; --card: #fff; --box: rgba(0,0,0,.03); --line: rgba(0,0,0,.1);
+    --text: #1d1d1f; --muted: #6e6e73; --accent: #007aff; --orange: #ff9500; --green: #28cd41;
+    --li: rgba(88,86,214,.2); --lifg: #4b49b6; --tag: rgba(0,122,255,.12); --tagfg: #0062cc;
+    --seg: rgba(0,0,0,.06); --note: #fff7e0;
+  }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+    --bg: #1e1e1e; --card: #272729; --box: rgba(255,255,255,.04); --line: rgba(255,255,255,.11);
+    --text: #f5f5f7; --muted: #98989d; --accent: #0a84ff; --orange: #ff9f0a; --green: #30d158;
+    --li: rgba(94,92,230,.26); --lifg: #9c9aff; --tag: rgba(10,132,255,.2); --tagfg: #64b5ff;
+    --seg: rgba(255,255,255,.08); --note: #3a3320;
+  } }
+  :root[data-theme="dark"] {
+    --bg: #1e1e1e; --card: #272729; --box: rgba(255,255,255,.04); --line: rgba(255,255,255,.11);
+    --text: #f5f5f7; --muted: #98989d; --accent: #0a84ff; --orange: #ff9f0a; --green: #30d158;
+    --li: rgba(94,92,230,.26); --lifg: #9c9aff; --tag: rgba(10,132,255,.2); --tagfg: #64b5ff;
+    --seg: rgba(255,255,255,.08); --note: #3a3320;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 13px -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif; padding: 16px; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  h2 { font-size: 15px; margin: 28px 0 8px; }
+  .lede { color: var(--muted); margin: 0 0 12px; max-width: 900px; }
+  .frame { border: 1px solid var(--line); border-radius: 10px; padding: 16px; background: var(--bg); overflow: hidden; }
+  .narrow { max-width: 760px; }
+  .title { font-size: 22px; font-weight: 700; margin-bottom: 12px; }
+  .stats { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 10px; margin-bottom: 12px; }
+  .stat { background: var(--box); border: 1px solid var(--line); border-radius: 8px; padding: 10px; }
+  .stat b { display: block; font-size: 22px; margin: 4px 0; }
+  .stat small { color: var(--muted); }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
+  .seg { background: var(--seg); border-radius: 6px; padding: 4px 10px; }
+  .seg.on { background: var(--accent); color: #fff; }
+  .search { flex: 1; min-width: 160px; border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; color: var(--muted); }
+  .chip { border: 1px solid var(--line); border-radius: 12px; padding: 3px 10px; font-size: 12px; }
+  .chip.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .chip i { font-style: normal; color: var(--muted); margin-left: 4px; }
+  .chip.on i { color: rgba(255,255,255,.8); }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); gap: 10px; }
+  .card { background: var(--box); border: 1px solid var(--line); border-radius: 8px; padding: 10px; display: flex; flex-direction: column; gap: 6px; }
+  .head { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .pill { border-radius: 4px; padding: 1px 6px; font-size: 11px; font-weight: 600; }
+  .li { background: var(--li); color: var(--lifg); }
+  .ref { color: var(--orange); border: 1px solid var(--orange); }
+  .unc { background: var(--seg); }
+  .tag { background: var(--tag); color: var(--tagfg); border-radius: 10px; padding: 1px 8px; font-size: 11px; }
+  .who { font-weight: 700; }
+  .sub { color: var(--muted); font-size: 12px; }
+  .age { margin-left: auto; color: var(--muted); font-size: 11px; }
+  .text { color: var(--muted); font-size: 12px; line-height: 1.45; }
+  .btns { display: flex; gap: 6px; justify-content: flex-end; }
+  .btn { border: 1px solid var(--line); border-radius: 5px; padding: 2px 8px; font-size: 12px; }
+  .bad { outline: 2px dashed #ff3b30; outline-offset: 2px; }
+  .new { outline: 2px dashed var(--green); outline-offset: 2px; }
+  .notes { background: var(--note); border-radius: 8px; padding: 10px 14px; margin-top: 10px; }
+  .notes li { margin: 3px 0; }
+  @media (max-width: 700px) { .stats { grid-template-columns: repeat(2, 1fr); } .grid { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<h1>Bookmarks: full width + Jev tags</h1>
+<p class="lede">Red dashed = what's wrong today. Green dashed = what changes.</p>
+
+<h2>Before (today)</h2>
+<div class="frame">
+  <div class="narrow bad">
+    <div class="title">Bookmarks</div>
+    <div class="row"><span class="seg on">All 10</span><span class="seg">X 0</span><span class="seg">LinkedIn 10</span><span class="seg">All ▾</span><span class="seg">All Intents ▾</span><span class="search">Search summaries, authors, tags…</span></div>
+    <div class="card">
+      <div class="head"><span class="pill li">LinkedIn</span><span class="who bad">LinkedIn Member</span><span class="pill unc">Uncategorized</span><span class="pill ref">Reference</span><span class="age">1 min, 7 sec</span></div>
+      <div class="text"><span class="bad">Status is offline Connor Hogg • 2nd • 2nd Talent @ Huddel 3d •</span> Fully remote. Founding-level ownership. Building in AI. I'm looking to connect with some of the best Full Stack Engineers…</div>
+      <div class="btns"><span class="btn">Open</span><span class="btn">Re-enrich</span><span class="btn">Remove</span><span class="btn">Send to Write</span></div>
+    </div>
+  </div>
+  <p class="sub">The list stops at ~1100px; the rest of the window is empty. No tags until you press Enrich (Claude).</p>
+</div>
+
+<h2>After</h2>
+<div class="frame">
+  <div class="title">Bookmarks</div>
+  <div class="stats">
+    <div class="stat"><small>Total saved</small><b>10</b><small>X 0 · LinkedIn 10</small></div>
+    <div class="stat new"><small>Tagged by Jev</small><b>10</b><small>automatically when saved</small></div>
+    <div class="stat"><small>Summarized</small><b>0</b><small>10 waiting · Enrich with Claude</small></div>
+    <div class="stat"><small>Chrome bridge</small><b>Live</b><small>zero cookie scraping</small></div>
+  </div>
+  <div class="row"><span class="seg on">All 10</span><span class="seg">X 0</span><span class="seg">LinkedIn 10</span><span class="seg">All Intents ▾</span><span class="search">Search text, authors, tags…</span></div>
+  <div class="row new">
+    <span class="chip on">All tags<i>10</i></span>
+    <span class="chip">AI<i>7</i></span>
+    <span class="chip">Jobs<i>2</i></span>
+    <span class="chip">Dev tools<i>4</i></span>
+    <span class="chip">Startups<i>3</i></span>
+    <span class="chip">Marketing<i>2</i></span>
+    <span class="chip">Security<i>1</i></span>
+    <span class="chip">UI &amp; design<i>0</i></span>
+    <span class="chip">Learning<i>1</i></span>
+  </div>
+  <div class="grid new">
+    <div class="card">
+      <div class="head"><span class="pill li">LinkedIn</span><span class="who">Connor Hogg</span><span class="sub">Talent @ Huddel</span><span class="age">3d</span></div>
+      <div class="head"><span class="tag">Jobs</span><span class="tag">AI</span><span class="pill ref">Reference</span></div>
+      <div class="text">Fully remote. Founding-level ownership. Building in AI. I'm looking to connect with some of the best Full Stack Engineers who'd be interested in getting in early with an ambitious AI company…</div>
+      <div class="btns"><span class="btn">Open</span><span class="btn">Enrich</span><span class="btn">Remove</span><span class="btn">Send to Write</span></div>
+    </div>
+    <div class="card">
+      <div class="head"><span class="pill li">LinkedIn</span><span class="who">Kenny Felix</span><span class="sub">Cyber Security | Threat Intelligence</span><span class="age">7h</span></div>
+      <div class="head"><span class="tag">Security</span><span class="tag">AI</span><span class="tag">Dev tools</span><span class="pill ref">Reference</span></div>
+      <div class="text">Holy Sh*t… this is like turning Claude into a Cybersecurity Godfather. The team behind HexStrike AI built an MCP server that lets AI agents like Claude, GPT and Copilot access 150+ cybersecurity tools…</div>
+      <div class="btns"><span class="btn">Open</span><span class="btn">Enrich</span><span class="btn">Remove</span><span class="btn">Send to Write</span></div>
+    </div>
+    <div class="card">
+      <div class="head"><span class="pill li">LinkedIn</span><span class="who">Paresh Deshmukh</span><span class="sub">Co-Founder &amp; CEO at BoloSign</span><span class="age">2w</span></div>
+      <div class="head"><span class="tag">Marketing</span><span class="tag">Startups</span><span class="tag">AI</span><span class="pill ref">Reference</span></div>
+      <div class="text">24,000+ new users in 5 weeks. Zero ad spend. One MCP connector. The founder of SlickTrip spent just a week building an MCP connector using Claude Code…</div>
+      <div class="btns"><span class="btn">Open</span><span class="btn">Enrich</span><span class="btn">Remove</span><span class="btn">Send to Write</span></div>
+    </div>
+    <div class="card">
+      <div class="head"><span class="pill li">LinkedIn</span><span class="who">Ram Maheshwari</span><span class="sub">Developer Advocate</span><span class="age">3d</span></div>
+      <div class="head"><span class="tag">Dev tools</span><span class="pill ref">Reference</span></div>
+      <div class="text">OMG… they cooked a 0.5 MB alternative to AnyDesk &amp; TeamViewer. It's called TailRemote, and it lets you remotely access and control any Mac or Windows PC directly through a web browser…</div>
+      <div class="btns"><span class="btn">Open</span><span class="btn">Enrich</span><span class="btn">Remove</span><span class="btn">Send to Write</span></div>
+    </div>
+  </div>
+  <div class="notes">
+    <ul>
+      <li><b>Full width:</b> cards fill the window, two or more per row when it's wide, one per row when narrow.</li>
+      <li><b>Jev tags on save:</b> each new bookmark gets one Jev call that checks it against 8 tags (AI, Jobs, Dev tools, Startups, Marketing, Security, UI &amp; design, Learning). A post can have several tags. The 10 already saved get tagged once when this ships.</li>
+      <li><b>Tag chips filter the list</b> and replace the "All" category menu. Search also matches tags.</li>
+      <li><b>Claude stays optional:</b> the Enrich button still writes the summary and intent; it no longer needs to run for tags.</li>
+      <li><b>Author fixed:</b> name and headline come from the post's header; the "Status is offline … • 2nd •" line is removed from the text.</li>
+    </ul>
+  </div>
+</div>
+</body>
+</html>

@@ -49,13 +49,15 @@ describe('storage', () => {
     installChromeStorageMock();
   });
 
-  it('returns defaults and migrates retired claude-3-5-haiku-latest', async () => {
+  it('keeps a model family, never a version: defaults to haiku and turns old IDs into their family', async () => {
     const initial = await getConfig();
-    expect(initial.claudeModel).toBe('claude-haiku-4-5');
+    expect(initial.claudeModel).toBe('haiku');
 
     await saveConfig({ ...DEFAULT_CONFIG, claudeModel: 'claude-3-5-haiku-latest' });
-    const migrated = await getConfig();
-    expect(migrated.claudeModel).toBe('claude-haiku-4-5');
+    expect((await getConfig()).claudeModel).toBe('haiku');
+
+    await saveConfig({ ...DEFAULT_CONFIG, claudeModel: 'claude-sonnet-4-5' });
+    expect((await getConfig()).claudeModel).toBe('sonnet');
   });
 
   it('rolls over daily stats at new date and preserves existing day', async () => {

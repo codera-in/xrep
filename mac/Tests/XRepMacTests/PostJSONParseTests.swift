@@ -70,6 +70,14 @@ struct PostJSONParseTests {
         #expect(store.drafts[1].postText == "**kept** as scheduled")
     }
 
+    @Test("A reply cut off at the token limit keeps the post up to its last full sentence")
+    func truncated() throws {
+        let raw = "{\n  \"title\": \"Dental clinic DPDP audit\",\n  " + #""postText": "Your clinic holds patient data.\n\n1. START HERE: list it.\n\nRule 3 requires a written notice befo"#
+        let p = try #require(ClaudeService.parsePostJSON(raw))
+        #expect(p.title == "Dental clinic DPDP audit")
+        #expect(p.postText == "Your clinic holds patient data.\n\n1. START HERE: list it.")
+    }
+
     @Test("Plain text is not mistaken for JSON")
     func plain() {
         #expect(ClaudeService.parsePostJSON("Just a post with no JSON.") == nil)

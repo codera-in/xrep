@@ -28,11 +28,11 @@ struct SettingsView: View {
             OwnerPhotosView(store: store)
 
             Picker("Claude model (Studio and replies)", selection: Binding(
-                get: { store.config.claudeModel },
+                get: { ClaudeModels.family(of: store.config.claudeModel).rawValue },
                 set: { store.setClaudeModel($0) }
             )) {
-                Text("Claude Haiku (fast and cheap, recommended)").tag("claude-haiku-4-5")
-                Text("Claude Sonnet (higher quality)").tag("claude-sonnet-4-5")
+                Text("Claude Haiku (fast and cheap, recommended)").tag(ClaudeFamily.haiku.rawValue)
+                Text("Claude Sonnet (higher quality)").tag(ClaudeFamily.sonnet.rawValue)
             }
 
             HStack {

@@ -1,7 +1,15 @@
 import { getConfig, getStoredStats } from '../shared/storage';
 import { CHECKIN_STATUS_KEY, type CheckInStatus } from '../shared/checkInCard';
 import { navigateAutomationTab, publishApprovedXPost } from './orchestrator';
-import type { ContentMessage, DesktopBridgeStatus, DesktopJob, PostResult, ScanResult } from '../shared/types';
+import type {
+  BookmarkPayload,
+  BookmarkSyncResult,
+  ContentMessage,
+  DesktopBridgeStatus,
+  DesktopJob,
+  PostResult,
+  ScanResult,
+} from '../shared/types';
 
 export const DESKTOP_BRIDGE_URL = 'http://127.0.0.1:4789';
 export const DESKTOP_POLL_ALARM_NAME = 'xrep_desktop_poll';
@@ -31,6 +39,17 @@ async function saveDesktopBridgeStatus(status: DesktopBridgeStatus): Promise<voi
  * window, else a new background tab. It used to take the first x.com tab found, which could be the
  * owner's, and navigate their page away (Dec 17 2026).
  */
+/** Polls (400 ms each) to wait for the tab to reach the new path before accepting another page. */
+const OLD_PAGE_GRACE_POLLS = 5;
+
+function pathOf(url: string): string {
+  try {
+    return new URL(url).pathname.replace(/\/+$/, '');
+  } catch {
+    return '';
+  }
+}
+
 export async function openOrUpdateTargetTab(url: string): Promise<number> {
   const stats = await getStoredStats().catch(() => undefined);
   let tabId: number | undefined;
@@ -53,9 +72,13 @@ export async function openOrUpdateTargetTab(url: string): Promise<number> {
     tabId = created.id;
   }
 
+  // Right after an update the tab can still report the old page as complete; wait for the new path
+  // (a few polls, in case the site redirects elsewhere).
+  const wantPath = pathOf(url);
   for (let i = 0; i < 20; i++) {
     const tab = await chrome.tabs.get(tabId);
-    if (tab.status === 'complete') break;
+    const onTarget = !wantPath || pathOf(tab.url ?? tab.pendingUrl ?? '') === wantPath;
+    if (tab.status === 'complete' && (onTarget || i >= OLD_PAGE_GRACE_POLLS)) break;
     await sleep(400);
   }
   await sleep(1800);
@@ -140,6 +163,71 @@ export async function saveCheckInStatus(fetchFn: typeof fetch = fetch): Promise<
   }
 }
 
+/** Sends captured bookmarks to the Mac app for deduplication and Claude enrichment. */
+export async function ingestBookmarksToMac(
+  items: BookmarkPayload[],
+  fetchFn: typeof fetch = fetch,
+): Promise<{ ok: boolean; added: number; total: number }> {
+  if (items.length === 0) return { ok: true, added: 0, total: 0 };
+  try {
+    const res = await fetchFn(`${DESKTOP_BRIDGE_URL}/bookmarks/ingest`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ items }),
+    });
+    if (!res.ok) return { ok: false, added: 0, total: 0 };
+    const data = (await res.json()) as { ok?: boolean; added?: number; total?: number };
+    return { ok: Boolean(data.ok), added: data.added ?? 0, total: data.total ?? 0 };
+  } catch {
+    return { ok: false, added: 0, total: 0 };
+  }
+}
+
+export async function fetchKnownBookmarkIds(
+  platform: 'x' | 'linkedin',
+  fetchFn: typeof fetch = fetch,
+): Promise<string[]> {
+  try {
+    const res = await fetchFn(`${DESKTOP_BRIDGE_URL}/bookmarks/status?platform=${encodeURIComponent(platform)}`);
+    if (!res.ok) return [];
+    const data = (await res.json()) as { knownIds?: string[] };
+    return Array.isArray(data.knownIds) ? data.knownIds : [];
+  } catch {
+    return [];
+  }
+}
+
+export async function runBookmarkSyncForPlatform(
+  platform: 'x' | 'linkedin',
+  fetchFn: typeof fetch = fetch,
+): Promise<{ ok: boolean; added: number; message: string; reason?: string }> {
+  const targetUrl =
+    platform === 'x' ? 'https://x.com/i/bookmarks' : 'https://www.linkedin.com/my-items/saved-posts/';
+  const tabId = await openOrUpdateTargetTab(targetUrl);
+  const knownIds = await fetchKnownBookmarkIds(platform, fetchFn);
+  const res = (await chrome.tabs.sendMessage(tabId, {
+    type: 'SYNC_BOOKMARKS',
+    platform,
+    knownIds,
+    maxItems: 60,
+  } satisfies ContentMessage)) as BookmarkSyncResult;
+
+  if (!res.ok) {
+    return { ok: false, added: 0, message: res.message, reason: res.reason };
+  }
+  const ingest = await ingestBookmarksToMac(res.items, fetchFn);
+  if (!ingest.ok) {
+    return { ok: false, added: 0, message: 'XRep Studio is not reachable to save bookmarks.' };
+  }
+  return {
+    ok: true,
+    added: ingest.added,
+    message:
+      `Synced ${ingest.added} new ${platform === 'x' ? 'X' : 'LinkedIn'} bookmark(s) (${res.items.length} scanned).` +
+      (res.note ? ` Found ${res.note}.` : ''),
+  };
+}
+
 export async function pollDesktopBridge(fetchFn: typeof fetch = fetch): Promise<DesktopBridgeStatus> {
   const status = await getDesktopBridgeStatus();
   const controller = new AbortController();
@@ -184,7 +272,12 @@ export async function pollDesktopBridge(fetchFn: typeof fetch = fetch): Promise<
     let resultData: unknown;
     let failReason: string | undefined;
     try {
-      if (job.platform === 'linkedin') {
+      if (job.action === 'SYNC_BOOKMARKS') {
+        const syncRes = await runBookmarkSyncForPlatform(job.platform, fetchFn);
+        ok = syncRes.ok;
+        failReason = syncRes.reason;
+        message = syncRes.message;
+      } else if (job.platform === 'linkedin') {
         const targetUrl = job.targetUrl?.trim() || 'https://www.linkedin.com/feed/';
         const tabId = await openOrUpdateTargetTab(targetUrl);
         if (job.action === 'PUBLISH_POST') {

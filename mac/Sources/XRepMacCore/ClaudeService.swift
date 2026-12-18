@@ -11,7 +11,11 @@ public enum ClaudeService {
 
     public static func estimateAnthropicUsd(model: String, inputTokens: Int, outputTokens: Int) -> Double {
         let lower = model.lowercased()
-        let (inPerM, outPerM): (Double, Double) = lower.contains("sonnet") ? (3.0, 15.0) : (0.80, 4.0)
+        // Per million tokens. A family name is priced as the current model of that family.
+        let old = lower.contains("-4-") || lower.hasSuffix("-4")
+        let (inPerM, outPerM): (Double, Double) = lower.contains("sonnet")
+            ? (old ? (3.0, 15.0) : (2.0, 10.0))
+            : (old ? (1.0, 5.0) : (0.10, 0.50))
         return (Double(inputTokens) / 1_000_000.0) * inPerM + (Double(outputTokens) / 1_000_000.0) * outPerM
     }
 
@@ -25,6 +29,7 @@ public enum ClaudeService {
         systemPrompt: String,
         userPrompt: String,
         maxTokens: Int = 900,
+        timeout: TimeInterval = 60,
         session: URLSession = .shared
     ) async throws -> ClaudeResponse {
         let trimmedKey = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -33,27 +38,49 @@ public enum ClaudeService {
             throw NSError(domain: "XRepMac", code: 401, userInfo: [NSLocalizedDescriptionKey: "Missing Anthropic API key in Keychain."])
         }
 
-        var req = URLRequest(url: endpoint)
-        req.httpMethod = "POST"
-        req.setValue("application/json", forHTTPHeaderField: "content-type")
-        req.setValue(trimmedKey, forHTTPHeaderField: "x-api-key")
-        req.setValue("2023-06-01", forHTTPHeaderField: "anthropic-version")
+        // A family name ("haiku"/"sonnet") or any ID becomes the family's newest model.
+        let family = model.isEmpty ? ClaudeFamily.haiku.rawValue : model
+        var modelId = await ClaudeModels.resolve(family, apiKey: trimmedKey, session: session)
+        var thinking = ClaudeModels.thinkingOff(for: modelId)
+        var retried = false
 
-        let body: [String: Any] = [
-            "model": model.isEmpty ? "claude-haiku-4-5" : model,
-            "max_tokens": maxTokens,
-            "system": systemPrompt,
-            "messages": [["role": "user", "content": userPrompt]],
-        ]
-        req.httpBody = try JSONSerialization.data(withJSONObject: body)
-
-        let data: Data
-        let response: URLResponse
-        do {
-            (data, response) = try await session.data(for: req)
-        } catch {
-            observer?(nil, error.localizedDescription)
-            throw error
+        var data = Data()
+        var response: URLResponse = URLResponse()
+        while true {
+            var req = URLRequest(url: endpoint)
+            req.httpMethod = "POST"
+            req.timeoutInterval = timeout
+            req.setValue("application/json", forHTTPHeaderField: "content-type")
+            req.setValue(trimmedKey, forHTTPHeaderField: "x-api-key")
+            req.setValue("2023-06-01", forHTTPHeaderField: "anthropic-version")
+            var body: [String: Any] = [
+                "model": modelId,
+                "max_tokens": maxTokens,
+                "system": systemPrompt,
+                "messages": [["role": "user", "content": userPrompt]],
+            ]
+            if let thinking { body["thinking"] = thinking }
+            req.httpBody = try JSONSerialization.data(withJSONObject: body)
+            do {
+                (data, response) = try await session.data(for: req)
+            } catch {
+                observer?(nil, error.localizedDescription)
+                throw error
+            }
+            let code = (response as? HTTPURLResponse)?.statusCode ?? 500
+            guard !retried, !(200..<300).contains(code) else { break }
+            let msg = String(decoding: data, as: UTF8.self)
+            if code == 404, msg.contains("not_found") {
+                // The cached model was retired: look the family up again, once.
+                await ClaudeModels.forget(family)
+                modelId = await ClaudeModels.resolve(family, apiKey: trimmedKey, session: session)
+                thinking = ClaudeModels.thinkingOff(for: modelId)
+            } else if code == 400, thinking != nil, msg.contains("thinking") {
+                thinking = nil  // a model that refuses this thinking setting runs with its default
+            } else {
+                break
+            }
+            retried = true
         }
         guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
             let msg = String(data: data, encoding: .utf8) ?? "Anthropic API error"
@@ -65,7 +92,9 @@ public enum ClaudeService {
 
         guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
               let content = json["content"] as? [[String: Any]],
-              let text = content.first(where: { ($0["type"] as? String) == "text" })?["text"] as? String else {
+              // Newer models can split the answer over several text blocks.
+              case let text = content.filter({ ($0["type"] as? String) == "text" }).compactMap({ $0["text"] as? String }).joined(),
+              !text.isEmpty else {
             throw NSError(domain: "XRepMac", code: 500, userInfo: [NSLocalizedDescriptionKey: "Empty response from Claude."])
         }
         let usage = json["usage"] as? [String: Any]
@@ -163,6 +192,9 @@ public enum ClaudeService {
     }
 
     /// What each format looks like on LinkedIn, where posts run longer and threads do not exist.
+    /// LinkedIn refuses posts over 3,000 characters; a 3,959-character draft came back Dec 18 2026.
+    static let linkedInLength = "Keep the whole post under 2,500 characters (LinkedIn's limit is 3,000)."
+
     static func linkedInShape(_ format: PostFormat) -> String {
         switch format {
         case .breakdown: return "explain one topic step by step in 4-6 short paragraphs, each making one point."
@@ -223,9 +255,9 @@ public enum ClaudeService {
         if account.platform == .x {
             platformGuidance = "Write an X Premium post (\(format.label), optimizing for \(format.driver)), 400-1400 chars, punchy hook, clean line breaks, zero hashtags, zero AI clichés."
         } else if account.kind == .companyPage {
-            platformGuidance = "Write a LinkedIn Company Page post for \(account.label) in the \(format.label) format: \(linkedInShape(format)) In the company's voice, concrete value for the reader, optional 2-3 hashtags at the very end."
+            platformGuidance = "Write a LinkedIn Company Page post for \(account.label) in the \(format.label) format: \(linkedInShape(format)) In the company's voice, concrete value for the reader, optional 2-3 hashtags at the very end. \(linkedInLength)"
         } else {
-            platformGuidance = "Write a LinkedIn Personal profile post in the \(format.label) format: \(linkedInShape(format)) First person, plain and readable, optional 2-3 hashtags at the very end."
+            platformGuidance = "Write a LinkedIn Personal profile post in the \(format.label) format: \(linkedInShape(format)) First person, plain and readable, optional 2-3 hashtags at the very end. \(linkedInLength)"
         }
 
         let sys = """
@@ -248,7 +280,7 @@ public enum ClaudeService {
             "Context:\n\(context)",
         ].compactMap { $0 }.joined(separator: "\n\n")
 
-        let res = try await callText(apiKey: apiKey, model: model, systemPrompt: sys, userPrompt: user, maxTokens: 1000, session: session)
+        let res = try await callText(apiKey: apiKey, model: model, systemPrompt: sys, userPrompt: user, maxTokens: 2000, session: session)
         let cleaned = res.text
             .replacingOccurrences(of: #"^```(?:json)?\s*|\s*```$"#, with: "", options: .regularExpression)
             .trimmingCharacters(in: .whitespacesAndNewlines)
@@ -283,10 +315,15 @@ public enum ClaudeService {
            let post = (obj["postText"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !post.isEmpty {
             return ((obj["title"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), post)
         }
-        guard let key = text.range(of: #""postText"\s*:\s*""#, options: .regularExpression),
-              let close = text.range(of: #""\s*\}\s*$"#, options: .regularExpression),
-              key.upperBound <= close.lowerBound else { return nil }
-        let post = unescapeJSON(String(text[key.upperBound..<close.lowerBound])).trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let key = text.range(of: #""postText"\s*:\s*""#, options: .regularExpression) else { return nil }
+        let post: String
+        if let close = text.range(of: #""\s*\}\s*$"#, options: .regularExpression), key.upperBound <= close.lowerBound {
+            post = unescapeJSON(String(text[key.upperBound..<close.lowerBound])).trimmingCharacters(in: .whitespacesAndNewlines)
+        } else {
+            // Claude hit the token limit mid-post, so the JSON never closes (Dec 18 2026):
+            // keep the post up to its last complete sentence.
+            post = lastFullSentence(unescapeJSON(String(text[key.upperBound...])))
+        }
         guard !post.isEmpty else { return nil }
         var title: String?
         if let t = text.range(of: #""title"\s*:\s*""#, options: .regularExpression),
@@ -294,6 +331,22 @@ public enum ClaudeService {
             title = unescapeJSON(String(text[t.upperBound..<end.lowerBound]))
         }
         return (title, post)
+    }
+
+    /// Text up to its last sentence end or line break; the whole text when there is none.
+    static func lastFullSentence(_ s: String) -> String {
+        let t = s.trimmingCharacters(in: .whitespacesAndNewlines)
+        var end: String.Index?
+        var i = t.startIndex
+        while i < t.endIndex {
+            let next = t.index(after: i)
+            let c = t[i]
+            if c == "\n" || (".!?".contains(c) && next < t.endIndex && t[next].isWhitespace) { end = next }
+            i = next
+        }
+        guard let end else { return t }
+        let cut = String(t[..<end]).trimmingCharacters(in: .whitespacesAndNewlines)
+        return cut.isEmpty ? t : cut
     }
 
     private static func unescapeJSON(_ s: String) -> String {

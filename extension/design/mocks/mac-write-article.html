@@ -1,0 +1,120 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Write article draft</title>
+<style>
+:root{--bg:#1e1e1e;--panel:#262626;--card:#2a2a2a;--line:#3a3a3a;--fg:#eee;--dim:#9a9a9a;--acc:#4a8cff;--grn:#3fb950;--org:#f0a050}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font:13px -apple-system,system-ui,sans-serif;margin:0;padding:16px}
+h1{font-size:13px;color:var(--dim);font-weight:600;letter-spacing:.04em;text-transform:uppercase;margin:26px 0 10px}
+.wrap{max-width:1100px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:12px}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0}
+.lbl{color:var(--dim);font-size:12px}
+.chip{border:1px solid var(--line);border-radius:99px;padding:2px 10px;font-size:12px}
+.chip.on{background:var(--acc);border-color:var(--acc);color:#fff}
+.sel{border:1px solid var(--line);border-radius:6px;padding:3px 10px;font-size:12px;background:#333}
+.sel.new{outline:2px solid var(--org)}
+.btn{background:#3a3a3a;border-radius:6px;padding:4px 12px;font-size:12px;display:inline-block}
+.btn.p{background:var(--acc);color:#fff}
+.inp{background:#1b1b1b;border:1px solid var(--line);border-radius:6px;padding:6px 8px;font-size:12px;color:var(--fg);flex:1;min-width:200px}
+textarea.inp{width:100%;min-height:54px;resize:none;font:12px -apple-system,system-ui}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px}
+.cap{color:var(--dim);font-size:11px;margin-top:6px}
+.badge{font-size:10px;font-weight:700;color:var(--org);border:1px solid var(--org);border-radius:4px;padding:0 4px;margin-left:6px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px}
+.cardtop{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.pill{border:1px solid var(--line);border-radius:99px;padding:1px 8px;font-size:11px;color:var(--dim)}
+.status{margin-left:auto;color:var(--org);font-size:11px}
+.cols{display:grid;grid-template-columns:1fr 280px;gap:12px;margin-top:10px}
+@media (max-width:760px){.cols{grid-template-columns:1fr}}
+.doc{background:#202020;border:1px solid var(--line);border-radius:8px;padding:16px 20px;line-height:1.55;max-height:420px;overflow:auto}
+.doc h2{font-size:20px;margin:0 0 4px}.doc .sub{color:var(--dim);font-size:12px;margin-bottom:12px}
+.doc h3{font-size:15px;margin:16px 0 6px}
+.doc p{margin:0 0 10px;font-size:13px}.doc ul{margin:0 0 10px 18px;padding:0}
+.doc sup{color:var(--acc);font-size:10px}
+.side{display:flex;flex-direction:column;gap:10px}
+.box{border:1px solid var(--line);border-radius:8px;padding:10px}
+.box b{font-size:12px}
+.ref{font-size:11px;margin:6px 0;color:#ccc}.ref a{color:var(--acc);text-decoration:none;word-break:break-all}
+.ok{color:var(--grn)}.warn{color:var(--org)}
+.foot{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px;align-items:center}
+.note{color:var(--dim);font-size:12px;max-width:900px;line-height:1.5}
+</style></head><body><div class="wrap">
+
+<h1>Before — Write, Style picker</h1>
+<div class="panel">
+ <div class="row"><span class="sel">Ideas from: Topic only ▾</span><span class="sel">Style: Breakdown / Thread ▾</span><span style="flex:1"></span><span class="btn">🎙 Interview me</span><span class="btn p">Suggest 1 angle →</span></div>
+ <div class="cap">Styles: Mixed · Breakdown / Thread · Build in Public · Tutorial / List · Hot Take · One-Liner · Question</div>
+</div>
+
+<h1>After — 1. Pick “Article” in Style, and a criteria box opens</h1>
+<div class="panel">
+ <div class="row"><span class="lbl">Topic</span><input class="inp" value="DPDP Act audit for small clinics in India"></div>
+ <div class="row"><span class="lbl">Who posts</span><span class="chip on">LinkedIn EasyDP</span><span class="chip">LinkedIn Sedhu</span><span class="chip">X @sedhu</span></div>
+ <div class="row"><span class="sel">Ideas from: Topic only ▾</span><span class="sel new">Style: Article ▾</span><span class="badge">NEW</span><span style="flex:1"></span><span class="btn p">Draft article →</span></div>
+
+ <div class="grid" style="margin-top:10px">
+  <div class="box"><b>Length</b><div class="row"><span class="chip">~800 words</span><span class="chip on">~1,500 words</span><span class="chip">~2,500 words</span></div></div>
+  <div class="box"><b>Reader</b><div class="row"><input class="inp" value="Clinic owners, non-technical"></div></div>
+  <div class="box"><b>References from</b><div class="row"><span class="chip on">Web search (Exa)</span><span class="chip on">My bookmarks</span><span class="chip">Only links I paste</span></div></div>
+ </div>
+ <div style="margin-top:10px"><span class="lbl">Must cover (one per line)</span>
+  <textarea class="inp">What counts as personal data in a clinic
+Consent vs legitimate use, with Rule 3 notice
+A 7-step audit checklist they can do this week</textarea></div>
+ <div style="margin-top:8px"><span class="lbl">Links to cite (optional)</span>
+  <textarea class="inp" style="min-height:34px">https://www.meity.gov.in/data-protection-framework</textarea></div>
+ <div class="cap">Claude Sonnet writes it · about 6–10¢ per article, plus about 1¢ for the web search · every fact in the article must come from a reference, and no reference is made up</div>
+</div>
+
+<h1>After — 2. The article card (in Write, then Review &amp; Send)</h1>
+<div class="card">
+ <div class="cardtop"><span class="btn">📅 Sat, Dec 20 · 9:30 AM</span><span class="pill">LinkedIn EasyDP</span><span class="pill">Article</span><span class="pill">1,480 words · 7 min read</span><span class="status">Draft</span></div>
+ <div class="cols">
+  <div class="doc">
+   <h2>Your clinic is a data business now: a DPDP audit in seven steps</h2>
+   <div class="sub">For clinic owners who think the DPDP Act only applies to tech companies</div>
+   <p>A 25-person dental clinic holds patient names, phone numbers, medical histories, payment details and CCTV footage. Under the Digital Personal Data Protection Act 2023, all of it is personal data<sup>[1]</sup>, and the rules take full effect on May 13, 2027<sup>[2]</sup>.</p>
+   <h3>1. List what you hold</h3>
+   <p>Start with one table: the data, where it lives, who can see it, and why you use it.</p>
+   <ul><li>Patient records: practice software, WhatsApp groups</li><li>Staff files: Aadhaar, bank details, payroll</li><li>CCTV: the cloud recorder</li></ul>
+   <h3>2. Find the lawful reason for each use</h3>
+   <p>The Act allows two grounds that matter for clinics: consent and legitimate use<sup>[1]</sup>. Rule 3 says the notice must be in plain words, in the patient's language<sup>[3]</sup>.</p>
+   <p class="cap">… steps 3–7 …</p>
+   <h3>References</h3>
+   <p style="font-size:12px">[1] Digital Personal Data Protection Act, 2023 — MeitY<br>[2] DPDP Rules 2025, notification — MeitY<br>[3] DPDP Rules 2025, Rule 3 — MeitY</p>
+  </div>
+  <div class="side">
+   <div class="box"><b>Criteria check</b>
+    <div class="ref ok">✓ ~1,500 words (1,480)</div>
+    <div class="ref ok">✓ Personal data in a clinic</div>
+    <div class="ref ok">✓ Consent vs legitimate use, Rule 3</div>
+    <div class="ref ok">✓ 7-step checklist</div>
+    <div class="ref warn">! 1 sentence has no reference: “Most clinics store CCTV for 90 days.” <u>Remove</u> · <u>Keep</u></div>
+   </div>
+   <div class="box"><b>References (3)</b>
+    <div class="ref">[1] DPDP Act 2023 <a>meity.gov.in/…/dpdp-act-2023.pdf</a> · from web search</div>
+    <div class="ref">[2] DPDP Rules notification <a>meity.gov.in/…/dpdp-rules-2025</a> · link you pasted</div>
+    <div class="ref">[3] Rule 3 explainer <a>linkedin.com/feed/update/…</a> · from your bookmarks</div>
+   </div>
+   <div class="box"><b>Teaser post</b> <span class="cap">1,120 / 3,000</span>
+    <div class="ref">“Your dental clinic holds more personal data than most startups. I wrote the 7-step audit…”</div>
+   </div>
+  </div>
+ </div>
+ <div class="foot">
+  <span class="btn">✎ Edit</span><span class="btn">↻ Rewrite</span><span class="btn">Copy for LinkedIn article</span><span class="btn">Copy as Markdown</span><span class="btn">Save .md…</span><span style="flex:1"></span><span class="btn">Remove</span><span class="btn p">Schedule teaser post</span>
+ </div>
+ <div class="cap">LinkedIn articles can't be published through Zernio, so the article is copied into LinkedIn's article editor with its headings and lists kept. The teaser post schedules the usual way.</div>
+</div>
+
+<h1>How it works</h1>
+<p class="note">
+1. Picking <b>Article</b> swaps “Suggest angles” for <b>Draft article →</b> and shows the criteria box. The criteria are saved with the plan.<br>
+2. <b>References:</b> before writing, the app collects sources from what you ticked: an Exa web search on the topic, your tagged bookmarks that match it, and links you paste. Claude may cite only those sources, by number. A sentence with a fact but no reference is flagged in the criteria check, and is never quietly kept.<br>
+3. <b>Formatting:</b> the article has headings, lists, short paragraphs and a reference list. It is stored as Markdown. “Copy for LinkedIn article” puts rich text on the clipboard, so headings and bold survive the paste.<br>
+4. <b>Criteria check:</b> after drafting, each “must cover” line and the length are ticked or flagged. One click rewrites the article to fix the flags.<br>
+5. <b>On X:</b> the same article is drafted for X Articles (Premium), and the teaser becomes an X post.<br>
+6. Your truth rule still applies: no invented numbers, clients or results.
+</p>
+</div></body></html>

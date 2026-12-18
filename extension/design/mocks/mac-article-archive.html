@@ -1,0 +1,86 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Article archive</title>
+<style>
+:root{--bg:#1e1e1e;--panel:#262626;--card:#2a2a2a;--line:#3a3a3a;--fg:#eee;--dim:#9a9a9a;--acc:#4a8cff;--grn:#3fb950;--org:#f0a050}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font:13px -apple-system,system-ui,sans-serif;margin:0;padding:16px}
+h1{font-size:13px;color:var(--dim);font-weight:600;letter-spacing:.04em;text-transform:uppercase;margin:26px 0 10px}
+.wrap{max-width:1100px}
+.card,.panel{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:12px}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.btn{background:#3a3a3a;border-radius:6px;padding:4px 12px;font-size:12px;display:inline-block}
+.btn.p{background:var(--acc);color:#fff}.btn.new{outline:2px solid var(--org)}
+.link{color:var(--acc);font-size:12px}
+.dim{color:var(--dim);font-size:12px}
+.badge{font-size:10px;font-weight:700;color:var(--org);border:1px solid var(--org);border-radius:4px;padding:0 4px}
+.tabs{display:flex;gap:0;border:1px solid var(--line);border-radius:7px;overflow:hidden;width:max-content}
+.tabs span{padding:4px 14px;font-size:12px}.tabs .on{background:var(--acc);color:#fff}
+.pop{background:#2f2f2f;border:1px solid var(--line);border-radius:10px;padding:12px;width:340px;box-shadow:0 8px 24px #0008}
+.inp{background:#1b1b1b;border:1px solid var(--line);border-radius:6px;padding:6px 8px;font-size:12px;color:var(--fg);width:100%}
+.chip{border:1px solid var(--line);border-radius:99px;padding:2px 10px;font-size:12px}.chip.on{background:var(--acc);border-color:var(--acc);color:#fff}
+.group{margin-bottom:14px}
+.gh{display:flex;align-items:baseline;gap:8px;margin:0 0 6px}.gh b{font-size:14px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:10px}
+.item{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px}
+.item .t{font-weight:700;font-size:13px;margin:2px 0 4px}
+.item .m{color:var(--dim);font-size:11px}
+.item .acts{display:flex;gap:10px;margin-top:8px}
+.note{color:var(--dim);font-size:12px;line-height:1.5;max-width:900px}
+</style></head><body><div class="wrap">
+
+<h1>Before — article card actions</h1>
+<div class="card"><div class="row">
+ <span class="btn">✎ Edit</span><span class="btn">↻ Rewrite</span><span class="btn">Copy for LinkedIn article</span><span class="btn">Copy as Markdown</span><span class="btn">Save .md…</span>
+ <span style="flex:1"></span><span class="dim">1,709 words · 8 min read</span></div>
+ <div class="row" style="justify-content:flex-end;margin-top:6px"><span class="link">Remove</span></div>
+</div>
+
+<h1>After — 1. “Archive” on the card asks for a group, then saves a copy</h1>
+<div class="card"><div class="row">
+ <span class="btn">✎ Edit</span><span class="btn">↻ Rewrite</span><span class="btn">Copy for LinkedIn article</span><span class="btn">Copy as Markdown</span><span class="btn">Save .md…</span><span class="btn new">🗄 Archive</span><span class="badge">NEW</span>
+ <span style="flex:1"></span><span class="dim">1,709 words · 8 min read</span></div>
+ <div style="display:flex;justify-content:flex-end;margin-top:8px"><div class="pop">
+  <b>Save to archive</b>
+  <div class="dim" style="margin:6px 0 4px">Group</div>
+  <div class="row" style="margin-bottom:6px"><span class="chip on">DPDP for small business</span><span class="chip">Build in public</span><span class="chip">+ New group</span></div>
+  <input class="inp" value="DPDP for small business">
+  <div class="dim" style="margin-top:8px">Keeps the article, its teaser, references and criteria. The card stays in Write.</div>
+  <div class="row" style="justify-content:flex-end;margin-top:10px"><span class="btn">Cancel</span><span class="btn p">Save</span></div>
+ </div></div>
+</div>
+
+<h1>After — 2. Write gets an “Archive” tab, grouped by kind</h1>
+<div class="panel">
+ <div class="row" style="margin-bottom:10px"><div class="tabs"><span>Plan</span><span class="on">Archive (5)</span></div><span style="flex:1"></span><input class="inp" style="width:260px" placeholder="Search archive…"></div>
+
+ <div class="group">
+  <div class="gh"><b>DPDP for small business</b><span class="dim">3 articles</span></div>
+  <div class="grid">
+   <div class="item"><div class="m">LinkedIn EasyDP · Article · saved Dec 18</div><div class="t">DPDP for a 25-Person Dental Clinic: A Seven-Step Walkthrough</div><div class="m">1,709 words · 0 references · posted Dec 19</div>
+    <div class="acts"><span class="link">Restore to Write</span><span class="link">New article like this</span><span class="link">Copy</span><span class="link" style="margin-left:auto;color:var(--dim)">Delete</span></div></div>
+   <div class="item"><div class="m">LinkedIn EasyDP · Article · saved Dec 12</div><div class="t">Consent notices in plain words: a template for shops</div><div class="m">1,480 words · 4 references · not posted</div>
+    <div class="acts"><span class="link">Restore to Write</span><span class="link">New article like this</span><span class="link">Copy</span><span class="link" style="margin-left:auto;color:var(--dim)">Delete</span></div></div>
+   <div class="item"><div class="m">X · Personal · Article · saved Dec 10</div><div class="t">What DPDP means for a 10-person agency</div><div class="m">820 words · 3 references · posted Dec 11</div>
+    <div class="acts"><span class="link">Restore to Write</span><span class="link">New article like this</span><span class="link">Copy</span><span class="link" style="margin-left:auto;color:var(--dim)">Delete</span></div></div>
+  </div>
+ </div>
+ <div class="group">
+  <div class="gh"><b>Build in public</b><span class="dim">2 articles</span></div>
+  <div class="grid">
+   <div class="item"><div class="m">LinkedIn · Personal · Article · saved Dec 15</div><div class="t">Shipping XRep: what broke in week one</div><div class="m">1,500 words · 2 references · not posted</div>
+    <div class="acts"><span class="link">Restore to Write</span><span class="link">New article like this</span><span class="link">Copy</span><span class="link" style="margin-left:auto;color:var(--dim)">Delete</span></div></div>
+  </div>
+ </div>
+</div>
+
+<h1>How it works</h1>
+<p class="note">
+• <b>Archive</b> saves a copy: the article, teaser, references, criteria and topic, under a group you pick or type. The first group is suggested from the topic. The card in Write doesn't change, so you can still schedule the teaser.<br>
+• <b>Restore to Write</b> puts it back as an article card at the account's next free time, ready to edit and schedule again. It doesn't call Claude, so it's free.<br>
+• <b>New article like this</b> fills Write with the same topic, criteria and account, set to Article, so you can draft the next piece in that group. It doesn't copy the old text.<br>
+• <b>Copy</b> puts the article on the clipboard as rich text, the same as Copy for LinkedIn article.<br>
+• Groups are sorted by the most recent save. You can rename a group from its heading, and search covers titles, topics and text.<br>
+• The archive is kept in its own file, so clearing the plan never deletes it. Delete asks for confirmation.
+</p>
+</div></body></html>

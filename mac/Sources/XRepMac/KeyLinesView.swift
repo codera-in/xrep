@@ -119,7 +119,7 @@ struct KeyLines: View {
         let key = store.secrets.value("anthropicApiKey")
         guard !key.isEmpty else { return "No key saved." }
         do {
-            _ = try await ClaudeService.callText(apiKey: key, model: "claude-haiku-4-5",
+            _ = try await ClaudeService.callText(apiKey: key, model: ClaudeFamily.haiku.rawValue,
                                                  systemPrompt: "Reply with OK.", userPrompt: "Say OK.", maxTokens: 12)
             return "Connected · balance at console.anthropic.com"
         } catch {

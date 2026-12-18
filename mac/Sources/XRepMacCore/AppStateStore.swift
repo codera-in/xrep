@@ -19,6 +19,8 @@ public final class AppStateStore: ObservableObject {
     public var draftWriter: DraftWriter = AppStateStore.claudeDraftWriter
     /// The Write plan board, and the writers it uses (tests put fakes here).
     @Published public var plan: WritePlan = WritePlan()
+    /// Articles saved to the archive, newest first. Kept in their own file, so Clear plan never touches them.
+    @Published public var articleArchive: [ArchivedArticle] = []
     /// XRep's own daily counts (replies, follow-backs, handshakes…), reported by the extension.
     @Published public var activity: [DayActivity] = []
     /// Drafts whose image is being made right now, and in which look (for the card's spinner).
@@ -32,6 +34,9 @@ public final class AppStateStore: ObservableObject {
     @Published public var serviceIssues: [String: ServiceIssue] = [:]
     public var angleWriter: AngleWriter = AppStateStore.claudeAngleWriter
     public var planPostWriter: PlanPostWriter = AppStateStore.claudePlanPostWriter
+    public var articleWriter: ArticleWriter = AppStateStore.claudeArticleWriter
+    public var articleSourceFinder: ArticleSourceFinder = AppStateStore.defaultArticleSourceFinder
+    public var interviewWriter: InterviewWriter = AppStateStore.claudeInterviewWriter
     public var imageBriefWriter: ImageBriefWriter = AppStateStore.claudeImageBriefWriter
     /// Sends Zernio requests. Tests put a fake here so they never reach zernio.com.
     public var zernioTransport: ZernioClient.Transport = ZernioClient.urlSessionTransport
@@ -59,6 +64,12 @@ public final class AppStateStore: ObservableObject {
     @Published public var pickTimeNotes: [String: String] = [:]
     /// Zernio's best-time cells per account, with when they were fetched.
     var bestTimeCache: [String: (at: Date, slots: [BestTimeSlot])] = [:]
+    @Published public var bookmarks: [BookmarkItem] = []
+    @Published public var bookmarksEnriching: Bool = false
+    @Published public var bookmarksTagging: Bool = false
+    @Published public var interviewBusy: Bool = false
+    /// After a failed Jev tagging run, the next one waits until this time.
+    var bookmarkTagRetryAt: Date?
     /// Drafts whose Zernio request is on the wire; a second Schedule click waits for the first.
     var zernioInFlight: Set<String> = []
     /// When the app started: the watchdog's "last heard" before the first poll.
@@ -86,6 +97,7 @@ public final class AppStateStore: ObservableObject {
         self.accounts = (loadedAccounts?.isEmpty == false) ? loadedAccounts! : Self.defaultAccounts()
         self.drafts = Self.loadJSON([QueuedPostDraft].self, from: self.baseDir.appendingPathComponent("drafts.json")) ?? []
         self.plan = Self.loadJSON(WritePlan.self, from: self.baseDir.appendingPathComponent("plan.json")) ?? WritePlan()
+        self.articleArchive = Self.loadJSON([ArchivedArticle].self, from: self.baseDir.appendingPathComponent(Self.archiveFile)) ?? []
         self.activity = Self.loadJSON([DayActivity].self, from: self.baseDir.appendingPathComponent("activity.json")) ?? []
         self.jobs = Self.loadJSON([ExtensionJob].self, from: self.baseDir.appendingPathComponent("jobs.json")) ?? []
         self.safety = Self.loadJSON(SafetyState.self, from: self.baseDir.appendingPathComponent("safety.json")) ?? SafetyState()
@@ -104,6 +116,8 @@ public final class AppStateStore: ObservableObject {
         self.debugLogs = Self.loadJSON([DebugLogEntry].self, from: self.baseDir.appendingPathComponent("debug_logs.json")) ?? []
         self.growthMetrics = Self.loadJSON([GrowthMetricEntry].self, from: self.baseDir.appendingPathComponent("growth.json")) ?? []
         self.repoCatalog = Self.loadJSON(RepoCatalog.self, from: self.baseDir.appendingPathComponent("repo-catalog.json")) ?? RepoCatalog()
+        self.bookmarks = Self.loadJSON([BookmarkItem].self, from: self.baseDir.appendingPathComponent("bookmarks.json")) ?? []
+        if Self.cleanLinkedInHeaders(&self.bookmarks) > 0 { saveBookmarks() }
     }
 
     public static func defaultAccounts() -> [SocialAccountProfile] {
@@ -164,6 +178,7 @@ public final class AppStateStore: ObservableObject {
     public func saveJobs() { saveJSON(Array(jobs.prefix(60)), to: "jobs.json") }
     public func saveUsage() { saveJSON(usage, to: "usage.json") }
     public func saveGrowthMetrics() { saveJSON(Array(growthMetrics.prefix(180)), to: "growth.json") }
+    public func saveBookmarks() { saveJSON(bookmarks, to: "bookmarks.json") }
 
     public func startScheduler() {
         guard schedulerTask == nil else { return }
@@ -172,6 +187,7 @@ public final class AppStateStore: ObservableObject {
                 try? await Task.sleep(for: .seconds(15))
                 guard let self else { break }
                 self.processDueScheduledDrafts()
+                await self.tagUntaggedBookmarks()
                 await self.moveChromeJobsToZernio()
                 self.defaultCheckInToZernio()
                 await self.scheduleCheckInIfDue()
@@ -347,7 +363,7 @@ public final class AppStateStore: ObservableObject {
         return (parts.joined(separator: "\n\n"), sources.joined(separator: " + "))
     }
 
-    public func recordAnthropicUsage(inputTokens: Int, outputTokens: Int) {
+    public func recordAnthropicUsage(inputTokens: Int, outputTokens: Int, model: String? = nil) {
         let today = Self.todayString()
         if usage.date != today {
             usage.date = today
@@ -358,7 +374,7 @@ public final class AppStateStore: ObservableObject {
             usage.jevUsdToday = 0
             usage.falUsdToday = 0
         }
-        let cost = ClaudeService.estimateAnthropicUsd(model: config.claudeModel, inputTokens: inputTokens, outputTokens: outputTokens)
+        let cost = ClaudeService.estimateAnthropicUsd(model: model ?? config.claudeModel, inputTokens: inputTokens, outputTokens: outputTokens)
         usage.anthropicInputTokensToday += inputTokens
         usage.anthropicOutputTokensToday += outputTokens
         usage.anthropicUsdToday += cost

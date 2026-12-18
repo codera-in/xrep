@@ -13,11 +13,12 @@ struct QueueView: View {
     /// The draft whose Post at chooser is open, and the time being chosen.
     @State private var timeDraftId: String?
     @State private var timeChoice = Date()
+    @State private var pendingDiscard: QueuedPostDraft?
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                ServiceIssuesBanner(store: store)
+                PageHeader("Review & Send", subtitle: "Edit drafts, pick a post time, and schedule to Zernio")
                 banner
 
                 Picker("", selection: $store.reviewTab) {
@@ -32,8 +33,10 @@ struct QueueView: View {
                 switch store.reviewTab {
                 case .toReview:
                     if store.draftsToReview.isEmpty {
-                        Text("No drafts waiting. Daily drafts arrive at 08:00 for each account with daily drafts on (Settings → Accounts).")
-                            .foregroundStyle(.secondary)
+                        AppCard {
+                            Text("No drafts waiting. Daily drafts arrive at 08:00 for each account with daily drafts on (Settings → Accounts).")
+                                .foregroundStyle(.secondary)
+                        }
                     } else {
                         ForEach($store.drafts) { $draft in
                             if draft.approved != true { draftCard($draft) }
@@ -45,37 +48,55 @@ struct QueueView: View {
                     jobsList
                 }
             }
-            .padding(16)
+            .padding(20)
+            .frame(maxWidth: 1100, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .confirmationDialog(
+            "Discard this draft?",
+            isPresented: Binding(get: { pendingDiscard != nil }, set: { if !$0 { pendingDiscard = nil } }),
+            titleVisibility: .visible
+        ) {
+            Button("Discard Draft", role: .destructive) {
+                if let d = pendingDiscard { discard(d) }
+                pendingDiscard = nil
+            }
+            Button("Cancel", role: .cancel) { pendingDiscard = nil }
+        } message: {
+            Text("This removes the draft text permanently.")
         }
     }
 
     private var scheduledList: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            let rows = store.scheduledRows
-            if rows.isEmpty {
-                Text("Nothing scheduled. Schedule a draft in To review and it waits here until it posts.")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
-            ForEach(rows) { row in
-                HStack {
-                    Text(row.accountLabel).font(.caption.bold())
-                    Text(row.text.prefix(90)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                    Spacer()
-                    Text(row.at.map { whenText(max($0, Date())) } ?? "when Chrome picks it up")
-                        .font(.caption.bold()).foregroundStyle(.orange)
-                    if let id = row.draftId {
-                        Button("Undo") { Task { await store.undoApprove(id) } }.controlSize(.small)
+        let rows = store.scheduledRows
+        return AppCard {
+            VStack(alignment: .leading, spacing: 8) {
+                if rows.isEmpty {
+                    Text("Nothing scheduled. Schedule a draft in To review and it waits here until it posts.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                ForEach(Array(rows.enumerated()), id: \.element.id) { i, row in
+                    if i > 0 { Divider() }
+                    HStack(spacing: 10) {
+                        Text(row.accountLabel).font(.caption.bold())
+                        Text(row.text.prefix(90)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        Spacer()
+                        Text(row.at.map { whenText(max($0, Date())) } ?? "when Chrome picks it up")
+                            .font(.caption.bold()).foregroundStyle(.orange)
+                        if let id = row.draftId {
+                            Button("Undo") { Task { await store.undoApprove(id) } }.controlSize(.small)
+                        }
                     }
                 }
-                .padding(.vertical, 3)
             }
         }
     }
 
     private var banner: some View {
-        HStack {
+        let count = store.draftsToReview.count
+        return HStack {
             VStack(alignment: .leading, spacing: 2) {
-                Text("\(store.drafts.count) draft\(store.drafts.count == 1 ? "" : "s") to review")
+                Text("\(count) draft\(count == 1 ? "" : "s") to review")
                     .font(.headline)
                 Text("Edit the text, set Post at, then Schedule. Zernio posts it at that time, even if the Mac is off.")
                     .font(.caption).foregroundStyle(.secondary)
@@ -112,13 +133,10 @@ struct QueueView: View {
         let d = draft.wrappedValue
         let approved = d.approved == true
         let sending = store.scheduling.contains(d.id)
-        GroupBox {
-            VStack(alignment: .leading, spacing: 8) {
+        AppCard {
+            VStack(alignment: .leading, spacing: 10) {
                 HStack {
-                    Text(store.currentLabel(d))
-                        .font(.caption.bold())
-                        .padding(.horizontal, 8).padding(.vertical, 2)
-                        .background(d.platform == .x ? Color.blue.opacity(0.2) : Color.indigo.opacity(0.25), in: Capsule())
+                    PlatformChip(label: store.currentLabel(d), platform: d.platform)
                     Text(d.title).font(.headline)
                     Spacer()
                     Text("from \(d.sourceSummary)")
@@ -185,10 +203,18 @@ struct QueueView: View {
                 }
 
                 let blocker = store.zernioBlocker(d)
+                if let article = d.article {
+                    HStack(spacing: 8) {
+                        Text("📄 Article: \(article.title) · \(article.wordCount.formatted()) words · the text below is its teaser")
+                            .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        Spacer()
+                        ArticleCopyButtons(article: article, platform: d.platform).font(.caption)
+                    }
+                }
                 if !approved, d.platform == .linkedin, let blocker {
                     HStack {
                         Text(blocker).font(.caption).foregroundStyle(.orange)
-                        Button("Open Settings") { NotificationCenter.default.post(name: .xrepOpenSettings, object: nil) }
+                        Button("Open Settings") { NotificationCenter.default.post(name: .xrepOpenSettings, object: 0) }
                             .buttonStyle(.link).font(.caption)
                     }
                 }
@@ -209,7 +235,7 @@ struct QueueView: View {
                             }
                             .disabled(redrafting.contains(d.id))
                         }
-                        Button("Discard", role: .destructive) { discard(d) }
+                        Button("Discard", role: .destructive) { pendingDiscard = d }
                             .disabled(sending)
                         // X without Zernio (or in Dry Run) keeps the Chrome path; LinkedIn only goes through Zernio.
                         Button {
@@ -235,7 +261,6 @@ struct QueueView: View {
                         .textSelection(.enabled)
                 }
             }
-            .padding(6)
             .opacity(sending ? 0.7 : 1)
             .disabled(sending)
         }
@@ -289,43 +314,49 @@ struct QueueView: View {
     }
 
     private var jobsList: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            if store.sentJobs.isEmpty {
-                Text("Nothing sent yet. Posts appear here once they go out.")
-                    .font(.caption).foregroundStyle(.secondary)
-            } else {
-                ForEach(store.sentJobs.prefix(30)) { job in
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack {
-                            Text(job.accountLabel).font(.caption.bold())
-                            Text(job.text.prefix(70)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                            Spacer()
-                            Text(statusText(job))
-                                .font(.caption.bold())
-                                .foregroundStyle(job.status == .completed ? Color.green : job.status == .failed ? Color.red : Color.orange)
-                            if let link = job.postUrl.flatMap(URL.init(string:)) {
-                                Link("↗", destination: link).font(.caption.bold())
-                            }
-                        }
-                        if let via = viaLine(job) {
-                            Text(via).font(.caption).foregroundStyle(.secondary)
-                        }
-                        if job.status == .failed {
-                            HStack(alignment: .firstTextBaseline) {
-                                Text(failedLine(job))
-                                    .font(.caption).foregroundStyle(.red)
-                                    .lineLimit(2)
-                                    .textSelection(.enabled)
+        AppCard {
+            VStack(alignment: .leading, spacing: 8) {
+                if store.sentJobs.isEmpty {
+                    Text("Nothing sent yet. Posts appear here once they go out.")
+                        .font(.caption).foregroundStyle(.secondary)
+                } else {
+                    ForEach(Array(store.sentJobs.prefix(30).enumerated()), id: \.element.id) { i, job in
+                        if i > 0 { Divider() }
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack {
+                                Text(job.accountLabel).font(.caption.bold())
+                                Text(job.text.prefix(70)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                                 Spacer()
-                                Button("Discard") { Task { await store.discard(job.id) } }
-                                    .controlSize(.small)
-                                Button("Retry") { Task { await store.retry(job.id) } }
-                                    .controlSize(.small)
-                                    .buttonStyle(.borderedProminent)
+                                Text(statusText(job))
+                                    .font(.caption.bold())
+                                    .foregroundStyle(job.status == .completed ? Color.green : job.status == .failed ? Color.red : Color.orange)
+                                if let link = job.postUrl.flatMap(URL.init(string:)) {
+                                    Link(destination: link) {
+                                        Image(systemName: "arrow.up.right")
+                                    }
+                                    .font(.caption.bold())
+                                    .accessibilityLabel("Open post")
+                                }
+                            }
+                            if let via = viaLine(job) {
+                                Text(via).font(.caption).foregroundStyle(.secondary)
+                            }
+                            if job.status == .failed {
+                                HStack(alignment: .firstTextBaseline) {
+                                    Text(failedLine(job))
+                                        .font(.caption).foregroundStyle(.red)
+                                        .lineLimit(2)
+                                        .textSelection(.enabled)
+                                    Spacer()
+                                    Button("Discard") { Task { await store.discard(job.id) } }
+                                        .controlSize(.small)
+                                    Button("Retry") { Task { await store.retry(job.id) } }
+                                        .controlSize(.small)
+                                        .buttonStyle(.borderedProminent)
+                                }
                             }
                         }
                     }
-                    .padding(.vertical, 3)
                 }
             }
         }

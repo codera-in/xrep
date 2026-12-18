@@ -8,6 +8,8 @@ extension Notification.Name {
     static let xrepOpenReview = Notification.Name("xrep.openReview")
     /// Opens Review & Send on its Scheduled tab.
     static let xrepOpenScheduled = Notification.Name("xrep.openScheduled")
+    /// Opens Write (StudioView) after sending a bookmark idea.
+    static let xrepOpenWrite = Notification.Name("xrep.openWrite")
 }
 
 @main
@@ -77,19 +79,24 @@ struct XRepMacApp: App {
 struct MainContentView: View {
     @ObservedObject var store: AppStateStore
     @State private var selectedTab: String = "dashboard"
+    @State private var settingsSection: Int = 0
 
     var body: some View {
         NavigationSplitView {
             List(selection: $selectedTab) {
-                // Four screens: write, review and send, settings, logs. Other screens are kept in code for later.
+                // Six primary screens: dashboard, write, review and send, bookmarks, settings, logs.
                 Label("Dashboard", systemImage: "square.grid.2x2").tag("dashboard")
                 Label("Write", systemImage: "square.and.pencil").tag("studio")
                 Label("Review & Send (\(store.draftsToReview.count))", systemImage: "tray.and.arrow.up").tag("queue")
+                Label("Bookmarks (\(store.bookmarks.count))", systemImage: "bookmark").tag("bookmarks")
                 Label("Settings", systemImage: "gearshape").tag("settings")
                 Label("Logs (\(store.debugLogs.count))", systemImage: "ladybug").tag("debug")
             }
             .listStyle(.sidebar)
-            .onReceive(NotificationCenter.default.publisher(for: .xrepOpenSettings)) { _ in
+            .onReceive(NotificationCenter.default.publisher(for: .xrepOpenSettings)) { note in
+                if let section = note.object as? Int {
+                    settingsSection = section
+                }
                 selectedTab = "settings"
             }
             .onReceive(NotificationCenter.default.publisher(for: .xrepOpenReview)) { _ in
@@ -99,25 +106,35 @@ struct MainContentView: View {
                 store.reviewTab = .scheduled
                 selectedTab = "queue"
             }
+            .onReceive(NotificationCenter.default.publisher(for: .xrepOpenWrite)) { _ in
+                selectedTab = "studio"
+            }
             .navigationSplitViewColumnWidth(min: 205, ideal: 225)
         } detail: {
             VStack(spacing: 0) {
-                HStack {
+                HStack(spacing: 10) {
                     Circle()
                         .fill(store.bridgeRunning ? Color.green : Color.orange)
                         .frame(width: 8, height: 8)
                     Text(store.bridgeRunning ? "Bridge Live · 127.0.0.1:\(store.config.bridgePort)" : "Bridge Offline")
                         .font(.caption)
                         .foregroundStyle(.secondary)
-                    if store.extensionConnected {
-                        Text("· Chrome Connected")
-                            .font(.caption)
-                            .foregroundStyle(Color.green)
+                    HStack(spacing: 10) {
+                        StatusDot(on: store.extensionConnected, label: "Chrome")
+                        StatusDot(on: store.hasSecret(AppStateStore.zernioKeyName), label: "Zernio X")
+                        StatusDot(on: store.hasSecret(AppStateStore.zernioLinkedInKeyName), label: "Zernio LI")
+                        StatusDot(on: store.hasSecret("anthropicApiKey"), label: "Claude")
                     }
+                    .font(.caption2)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 3)
+                    .background(Color.secondary.opacity(0.08), in: Capsule())
+                    .overlay(Capsule().stroke(Color.secondary.opacity(0.16)))
                     Spacer()
                     Text(store.statusMessage)
                         .font(.caption)
                         .foregroundStyle(.secondary)
+                        .lineLimit(1)
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 8)
@@ -125,27 +142,42 @@ struct MainContentView: View {
 
                 Divider()
 
+                if !store.serviceIssues.isEmpty {
+                    ServiceIssuesBanner(store: store)
+                        .padding(.horizontal, 20)
+                        .padding(.top, 12)
+                }
+
                 switch selectedTab {
                 case "dashboard":
                     DashboardView(store: store)
-                case "growth":
-                    GrowthView(store: store)
                 case "queue":
                     QueueView(store: store)
-                case "accounts":
-                    AccountsView(store: store)
+                case "bookmarks":
+                    BookmarksView(store: store)
                 case "settings":
-                    SettingsTabs(store: store)
+                    SettingsTabs(store: store, part: $settingsSection)
                 case "debug":
                     DebugLogsView(store: store)
-                case "guide":
-                    GuideView()
                 default:
                     StudioView(store: store)
                 }
             }
             // macOS 26 Liquid Glass for every button in the app. Buttons with their own style keep it.
             .buttonStyle(.glass)
+            .background {
+                Group {
+                    Button("") { selectedTab = "dashboard" }.keyboardShortcut("1", modifiers: .command)
+                    Button("") { selectedTab = "studio" }.keyboardShortcut("2", modifiers: .command)
+                    Button("") { selectedTab = "queue" }.keyboardShortcut("3", modifiers: .command)
+                    Button("") { selectedTab = "bookmarks" }.keyboardShortcut("4", modifiers: .command)
+                    Button("") { selectedTab = "settings" }.keyboardShortcut("5", modifiers: .command)
+                    Button("") { selectedTab = "debug" }.keyboardShortcut("6", modifiers: .command)
+                    Button("") { selectedTab = "settings" }.keyboardShortcut(",", modifiers: .command)
+                }
+                .opacity(0)
+                .frame(width: 0, height: 0)
+            }
         }
     }
 }

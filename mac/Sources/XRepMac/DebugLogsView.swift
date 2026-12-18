@@ -8,30 +8,29 @@ struct DebugLogsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text("Debug Mode & Failure Logs")
-                    .font(.headline)
-                Spacer()
-                Picker("Level", selection: $levelFilter) {
-                    Text("All").tag("ALL")
-                    Text("Errors").tag("ERROR")
-                    Text("Warnings").tag("WARN")
-                    Text("Info").tag("INFO")
-                    Text("Debug").tag("DEBUG")
-                }
-                .frame(width: 120)
+            PageHeader("Logs", subtitle: "Diagnostics and failure history") {
+                HStack(spacing: 8) {
+                    Picker("Level", selection: $levelFilter) {
+                        Text("All").tag("ALL")
+                        Text("Errors").tag("ERROR")
+                        Text("Warnings").tag("WARN")
+                        Text("Info").tag("INFO")
+                        Text("Debug").tag("DEBUG")
+                    }
+                    .frame(width: 120)
 
-                Button("Copy Diagnostics") {
-                    NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(store.diagnosticBundle(), forType: .string)
-                    store.statusMessage = "Copied diagnostic logs"
-                }
-                Button("Reveal Log File") {
-                    NSWorkspace.shared.activateFileViewerSelecting([store.debugLogFileURL])
-                }
-                .help(store.debugLogFileURL.path)
-                Button("Clear", role: .destructive) {
-                    store.clearDebugLogs()
+                    Button("Copy Diagnostics") {
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString(store.diagnosticBundle(), forType: .string)
+                        store.statusMessage = "Copied diagnostic logs"
+                    }
+                    Button("Reveal Log File") {
+                        NSWorkspace.shared.activateFileViewerSelecting([store.debugLogFileURL])
+                    }
+                    .help(store.debugLogFileURL.path)
+                    Button("Clear", role: .destructive) {
+                        store.clearDebugLogs()
+                    }
                 }
             }
 

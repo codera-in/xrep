@@ -89,7 +89,7 @@ extension AppStateStore {
 
         // The extension's model is what replies have been using, so it wins.
         let model = doc.string("claudeModel")
-        if !model.isEmpty { config.claudeModel = model }
+        if !model.isEmpty { config.claudeModel = ClaudeModels.family(of: model).rawValue }
         let notes = doc.string("productPosts.manualNotes")
         if config.manualNotes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, !notes.isEmpty {
             config.manualNotes = notes

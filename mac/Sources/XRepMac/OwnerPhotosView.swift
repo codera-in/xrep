@@ -40,7 +40,7 @@ struct OwnerPhotosView: View {
                         .contentShape(RoundedRectangle(cornerRadius: 10))
                     }
                     .buttonStyle(.plain)
-                    Button("Choose photos…", action: pick)
+                    .help("Choose 1–3 photos of your face")
                 }
             }
             Divider().padding(.vertical, 4)
