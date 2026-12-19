@@ -197,6 +197,60 @@ export async function fetchKnownBookmarkIds(
   }
 }
 
+function hostOf(url: string): string {
+  try {
+    return new URL(url).hostname.replace(/^www\./, '').toLowerCase();
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * Opens a dedicated background tab for bookmark sync so an active X/LinkedIn cycle on
+ * `managedTabId` cannot navigate the page away mid-scroll and close the message channel.
+ */
+async function openDedicatedBookmarkTab(url: string): Promise<number> {
+  const stats = await getStoredStats().catch(() => undefined);
+  const inXRepWindow = stats?.managedWindowId !== undefined
+    ? await chrome.windows?.get(stats.managedWindowId).then(() => true).catch(() => false)
+    : false;
+  const created = await chrome.tabs.create(
+    inXRepWindow ? { url, active: false, windowId: stats!.managedWindowId } : { url, active: false },
+  );
+  if (!created.id) throw new Error(`Failed to open tab for ${url}`);
+  const tabId = created.id;
+
+  const wantHost = hostOf(url);
+  const wantPath = pathOf(url);
+  for (let i = 0; i < 25; i++) {
+    const tab = await chrome.tabs.get(tabId);
+    const currentUrl = tab.url ?? tab.pendingUrl ?? '';
+    const hostOk = !wantHost || hostOf(currentUrl) === wantHost;
+    const pathOk = !wantPath || pathOf(currentUrl) === wantPath;
+    if (tab.status === 'complete' && hostOk && (pathOk || i >= OLD_PAGE_GRACE_POLLS)) break;
+    await sleep(400);
+  }
+  await sleep(1800);
+  return tabId;
+}
+
+async function sendBookmarkSyncMessage(tabId: number, msg: ContentMessage): Promise<BookmarkSyncResult> {
+  let lastErr: unknown;
+  for (let attempt = 0; attempt < 4; attempt++) {
+    try {
+      return (await chrome.tabs.sendMessage(tabId, msg)) as BookmarkSyncResult;
+    } catch (err) {
+      lastErr = err;
+      const text = err instanceof Error ? err.message : String(err);
+      if (!/receiving end does not exist|could not establish connection/i.test(text) || attempt === 3) {
+        throw err;
+      }
+      await sleep(700);
+    }
+  }
+  throw lastErr;
+}
+
 export async function runBookmarkSyncForPlatform(
   platform: 'x' | 'linkedin',
   fetchFn: typeof fetch = fetch,
@@ -204,29 +258,40 @@ export async function runBookmarkSyncForPlatform(
   const targetUrl =
     // X moved Bookmarks into History (x.com/i/bookmarks redirects there), Dec 2026.
     platform === 'x' ? 'https://x.com/i/history' : 'https://www.linkedin.com/my-items/saved-posts/';
-  const tabId = await openOrUpdateTargetTab(targetUrl);
-  const knownIds = await fetchKnownBookmarkIds(platform, fetchFn);
-  const res = (await chrome.tabs.sendMessage(tabId, {
-    type: 'SYNC_BOOKMARKS',
-    platform,
-    knownIds,
-    maxItems: 200,
-  } satisfies ContentMessage)) as BookmarkSyncResult;
+  const keepAlive = setInterval(() => {
+    void chrome.runtime?.getPlatformInfo?.().catch?.(() => {});
+  }, 20_000);
+  let tabId: number | undefined;
+  try {
+    tabId = await openDedicatedBookmarkTab(targetUrl);
+    const knownIds = await fetchKnownBookmarkIds(platform, fetchFn);
+    const res = await sendBookmarkSyncMessage(tabId, {
+      type: 'SYNC_BOOKMARKS',
+      platform,
+      knownIds,
+      maxItems: 200,
+    });
 
-  if (!res.ok) {
-    return { ok: false, added: 0, message: res.message, reason: res.reason };
+    if (!res.ok) {
+      return { ok: false, added: 0, message: res.message, reason: res.reason };
+    }
+    const ingest = await ingestBookmarksToMac(res.items, fetchFn);
+    if (!ingest.ok) {
+      return { ok: false, added: 0, message: 'XRep Studio is not reachable to save bookmarks.' };
+    }
+    return {
+      ok: true,
+      added: ingest.added,
+      message:
+        `Synced ${ingest.added} new ${platform === 'x' ? 'X' : 'LinkedIn'} bookmark(s) (${res.items.length} scanned).` +
+        (res.note ? ` Found ${res.note}.` : ''),
+    };
+  } finally {
+    clearInterval(keepAlive);
+    if (tabId !== undefined) {
+      await chrome.tabs.remove?.(tabId)?.catch?.(() => {});
+    }
   }
-  const ingest = await ingestBookmarksToMac(res.items, fetchFn);
-  if (!ingest.ok) {
-    return { ok: false, added: 0, message: 'XRep Studio is not reachable to save bookmarks.' };
-  }
-  return {
-    ok: true,
-    added: ingest.added,
-    message:
-      `Synced ${ingest.added} new ${platform === 'x' ? 'X' : 'LinkedIn'} bookmark(s) (${res.items.length} scanned).` +
-      (res.note ? ` Found ${res.note}.` : ''),
-  };
 }
 
 export async function pollDesktopBridge(fetchFn: typeof fetch = fetch): Promise<DesktopBridgeStatus> {

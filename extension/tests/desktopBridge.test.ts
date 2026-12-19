@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { pollDesktopBridge, resetStatsReportForTests, sendStatsToMac } from '../src/background/desktopBridge';
+import { pollDesktopBridge, resetStatsReportForTests, runBookmarkSyncForPlatform, sendStatsToMac } from '../src/background/desktopBridge';
 
 type Call = { url: string; body?: unknown };
 
@@ -112,5 +112,46 @@ describe('daily counts are reported to the Mac app', () => {
     const { calls, fetchFn } = fakeMac({});
     expect(await sendStatsToMac(fetchFn)).toBe(false);
     expect(calls).toHaveLength(0);
+  });
+});
+
+describe('bookmark sync uses a dedicated tab', () => {
+  afterEach(() => {
+    delete (globalThis as unknown as { chrome?: unknown }).chrome;
+  });
+
+  it('opens a dedicated background tab instead of hijacking managedTabId and closes it after syncing', { timeout: 30000 }, async () => {
+    const store = installChrome({ ok: true });
+    store.xrep_stats = { date: '2026-12-18', managedTabId: 99, repliesSent: 0 };
+    const created: Array<{ url: string; active: boolean }> = [];
+    const removed: number[] = [];
+    const updated: number[] = [];
+    const chromeMock = (globalThis as unknown as { chrome: { tabs: Record<string, unknown> } }).chrome;
+    chromeMock.tabs.create = async (opts: { url: string; active: boolean }) => {
+      created.push(opts);
+      return { id: 42 };
+    };
+    chromeMock.tabs.update = async (id: number) => {
+      updated.push(id);
+      return { id };
+    };
+    chromeMock.tabs.remove = async (id: number) => {
+      removed.push(id);
+    };
+    chromeMock.tabs.get = async (id: number) => ({ id, status: 'complete', url: 'https://x.com/i/history' });
+    chromeMock.tabs.sendMessage = async () => ({ ok: true, items: [] });
+
+    const fetchFn = (async (url: string) => {
+      if (url.includes('/bookmarks/status')) {
+        return { ok: true, status: 200, json: async () => ({ knownIds: [] }) } as Response;
+      }
+      return { ok: true, status: 200, json: async () => ({ ok: true, added: 0, total: 0 }) } as Response;
+    }) as unknown as typeof fetch;
+
+    const res = await runBookmarkSyncForPlatform('x', fetchFn);
+    expect(res.ok).toBe(true);
+    expect(created).toEqual([{ url: 'https://x.com/i/history', active: false }]);
+    expect(updated).toEqual([]);
+    expect(removed).toEqual([42]);
   });
 });

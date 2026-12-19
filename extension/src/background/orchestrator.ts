@@ -1822,7 +1822,15 @@ async function setRunStep(stats: DailyStats, progress: number, step: string): Pr
 }
 
 export async function runCycle(trigger: 'alarm' | 'manual'): Promise<void> {
-  if (isRunningCycle) return;
+  if (isRunningCycle) {
+    if (trigger === 'alarm') {
+      const cfg = await getConfig();
+      const st = await ensureTodayStats(cfg);
+      await deferAlarmShort(ALARM_NAME, st, 'nextRunAt');
+      await recordTrigger(st, 'auto_reply', trigger, 'deferred', 0, 0, 0, 'Another cycle was running');
+    }
+    return;
+  }
   isRunningCycle = true;
 
   // Keep MV3 service worker alive while runCycle is active
@@ -2037,6 +2045,7 @@ export async function runCycle(trigger: 'alarm' | 'manual'): Promise<void> {
       stats.status = 'idle';
       stats.statusMessage = `Queued reply for @${chosen.authorHandle}`;
       await saveStats(stats);
+      await recordTrigger(stats, 'auto_reply', trigger, 'queued', 1, 0, 0, `@${chosen.authorHandle}`);
       if (config.enabled) await scheduleNextRun(config, stats);
       return;
     }

@@ -361,6 +361,11 @@ async function handleBookmarkSync(platform: 'x' | 'linkedin', btn: HTMLButtonEle
       bookmarkSyncResult.textContent = res?.message || (res?.ok ? 'Synced.' : 'Sync failed.');
       bookmarkSyncResult.classList.toggle('failed', !res?.ok);
     }
+  } catch (err) {
+    if (bookmarkSyncResult) {
+      bookmarkSyncResult.textContent = err instanceof Error ? err.message : String(err);
+      bookmarkSyncResult.classList.add('failed');
+    }
   } finally {
     btn.disabled = false;
     btn.textContent = label;
